@@ -3144,14 +3144,17 @@ table.table td.model-cell {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
+  width: auto;
+  min-width: 64px;
   height: 34px;
+  padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--card);
-  color: var(--slate-600);
-  font-size: 13px;
+  color: var(--slate-700);
+  font-size: 12.5px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   transition: border-color 150ms ease, background 150ms ease, color 150ms ease;
 }
@@ -3736,4 +3739,103 @@ body.modal-open {
     width: 38px;
     height: 38px;
   }
+}
+
+/* Stronger, legible typography inside the assessment dialog */
+.modal-body {
+  color: var(--slate-700);
+  font-size: 13.5px;
+}
+
+.modal-body .field-label {
+  color: var(--navy);
+  font-weight: 700;
+  font-size: 13.5px;
+}
+
+.modal-body .field input,
+.modal-body .field select {
+  color: var(--navy);
+  font-weight: 500;
+}
+
+.modal-body .field-hint,
+.modal-body .field-hint-bmi {
+  color: var(--slate-500);
+  font-weight: 500;
+}
+
+.modal-body .segmented span {
+  color: var(--slate-700);
+  font-weight: 600;
+}
+
+.modal-body .segmented input:checked + span {
+  color: var(--blue-700);
+  font-weight: 700;
+}
+
+.modal-body .source-option {
+  color: var(--navy);
+  font-weight: 500;
+}
+
+.modal-body .source-option input:checked + span {
+  font-weight: 700;
+}
+
+.modal-body .source-note,
+.modal-body .assess-section-note {
+  color: var(--slate-600);
+  font-weight: 500;
+}
+
+.modal-body .stress-q-title {
+  color: var(--navy);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.modal-body .stress-help {
+  color: var(--slate-600);
+  font-weight: 500;
+}
+
+.modal-body .review-table th {
+  color: var(--slate-600);
+  font-weight: 700;
+}
+
+.modal-body .review-table td {
+  color: var(--navy);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.modal-body .review-table .review-k {
+  color: var(--navy);
+  font-weight: 600;
+}
+
+.modal-sub {
+  color: var(--slate-600);
+  font-weight: 500;
+}
+
+.assess-stage-meta span {
+  color: var(--slate-600);
+  font-weight: 500;
+}
+
+.modal-foot .tiny.muted {
+  color: var(--slate-600);
+  font-weight: 500;
+}
+
+/* Missing-value banner in the review */
+.verify-banner .stage-jump {
+  margin-top: 8px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }

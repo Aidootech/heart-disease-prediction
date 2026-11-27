@@ -118,8 +118,8 @@ Blood pressure can be recorded as:
 - **Professionally measured** — hospital, clinic, pharmacy or qualified
   healthcare professional.
 - **Self-measured** — a personal monitor, clearly labelled as unverified.
-- **Unknown or not tested** — the patient can continue, but prediction stays
-  blocked until a value is supplied.
+- **Unknown or not tested** — guidance is shown, but the dialog does not
+  advance until a measured value is entered.
 
 Cholesterol can be recorded as:
 
@@ -127,8 +127,8 @@ Cholesterol can be recorded as:
   as laboratory reported.
 - **Self-reported / unverified** — a value the patient cannot confirm was
   laboratory-verified.
-- **Unknown or not tested** — the patient can continue, but prediction stays
-  blocked until a value is supplied.
+- **Unknown or not tested** — guidance is shown, but the dialog does not
+  advance until a measured value is entered.
 
 The Blood pressure step includes measurement guidance: rest before measuring,
 sit with back support and feet flat, place the cuff on the bare upper arm, keep
@@ -147,8 +147,15 @@ definitions and are not reinterpreted.
 
 - All ten model features remain required. No values are invented, estimated or
   inferred from symptoms.
-- A prediction is blocked when a required feature is missing, invalid or
-  unknown. The review page lists exactly what remains incomplete.
+- Blood pressure and cholesterol must have a valid value before the dialog
+  advances from their stages. Selecting “Unknown or not tested” shows guidance
+  but does not allow the assessment to continue until a measured value is
+  entered.
+- BMI must fall within **10–60 kg/m²**. Implausible height/weight combinations
+  are blocked at the measurement stage with an explicit message, so an invalid
+  BMI is never sent to the API.
+- A prediction is blocked when a required feature is missing or invalid. The
+  review page lists exactly what remains incomplete.
 - Self-measured or self-reported values are allowed, but the patient must
   acknowledge a verification warning before the prediction runs.
 - The results page adds a dynamic **health information notice** naming the
@@ -159,8 +166,9 @@ definitions and are not reinterpreted.
 
 - The patient enters height (cm) and weight (kg); BMI is calculated as
   `weight / height(m)²`, displayed immediately, labelled **system calculated**,
-  and validated against plausible ranges. Height and weight themselves are not
-  sent to the API.
+  and validated against the model's **10–60 kg/m²** range. Height and weight
+  themselves are not sent to the API. Combinations that produce an out-of-range
+  BMI are blocked with a clear message instead of being sent to the server.
 - The stress questionnaire uses three 1–5 frequency questions. All three answers
   are required; the average is mapped linearly to the model's 1–10
   `stress_level` as `round((average − 1) / 4 × 9 + 1)` and labelled

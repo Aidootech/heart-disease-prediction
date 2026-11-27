@@ -100,6 +100,7 @@
         acknowledged: false,
         open: false,
         busy: false,
+        stageError: "",
       },
       assessmentVerification: null,
     },
@@ -1895,7 +1896,16 @@
     if (!Number.isFinite(h) || !Number.isFinite(w)) return null;
     if (h < 50 || h > 250 || w < 20 || w > 250) return null;
     const heightM = h / 100;
-    return Math.round((w / (heightM * heightM)) * 10) / 10;
+    const bmi = Math.round((w / (heightM * heightM)) * 10) / 10;
+    // The trained model accepts BMI only within 10-60 kg/m2.
+    if (bmi < 10 || bmi > 60) return null;
+    return bmi;
+  }
+
+  function syncAssessmentBmi() {
+    const bmi = calculateBMI(assessmentValueFor("height"), assessmentValueFor("weight"));
+    assessmentSet("bmi", { source: "system-calculated", value: bmi });
+    return bmi;
   }
 
   function bmiBand(bmi) {
@@ -2038,7 +2048,10 @@
       '<span class="field-label">How was your blood pressure measured?</span>' +
       sourceSelectorHTML("blood_pressure", BP_SOURCES, cur.source, cur.value) +
       "</div>" +
-      '<div class="source-note">The model uses a single blood pressure value in mmHg. The published feature schema defines this as systolic blood pressure. If you do not know your reading, select "Unknown or not tested" &mdash; you can continue, but a prediction will not be possible until a value is provided.</div>' +
+      '<div class="source-note">The model uses a single blood pressure value in mmHg. The published feature schema defines this as systolic blood pressure. If you do not know your reading, select "Unknown or not tested" to read the guidance, then obtain a measurement. A value is required to continue.</div>' +
+      (cur.source === "unknown"
+        ? '<div class="source-note" style="color:#b91c1c;font-weight:600">A blood pressure reading is required for prediction. Select "Professionally measured" or "Self-measured" and enter a value.</div>'
+        : "") +
       '<div class="callout mt-2 tiny">' + icon("heart") +
       " <b>How to measure blood pressure.</b>" +
       '<ul class="guidance-list" style="margin-top:6px">' +
@@ -2060,7 +2073,10 @@
       '<span class="field-label">How was your cholesterol measured?</span>' +
       sourceSelectorHTML("cholesterol", CHOLESTEROL_SOURCES, cur.source, cur.value) +
       "</div>" +
-      '<div class="source-note">Cholesterol is obtained through a blood test (commonly a lipid profile) and cannot be determined from symptoms or a questionnaire. The published feature schema defines this as total serum cholesterol in mg/dL. If you do not know your level, select "Unknown or not tested" &mdash; you can continue, but a prediction will not be possible until a value is provided.</div>' +
+      '<div class="source-note">Cholesterol is obtained through a blood test (commonly a lipid profile) and cannot be determined from symptoms or a questionnaire. The published feature schema defines this as total serum cholesterol in mg/dL. If you do not know your level, select "Unknown or not tested" to read the guidance, then obtain a test result. A value is required to continue.</div>' +
+      (cur.source === "unknown"
+        ? '<div class="source-note" style="color:#b91c1c;font-weight:600">A cholesterol value is required for prediction. Select "Laboratory tested" or "Self-reported / unverified" and enter a value.</div>'
+        : "") +
       "</div>"
     );
   }
@@ -2068,8 +2084,9 @@
   function renderSectionMeasurements() {
     const height = assessmentValueFor("height");
     const weight = assessmentValueFor("weight");
-    const bmi = calculateBMI(height, weight);
-    if (bmi !== null) assessmentSet("bmi", bmi);
+    const bmi = syncAssessmentBmi();
+    const hasBoth = height !== null && height !== "" && weight !== null && weight !== "";
+    const outOfRange = hasBoth && bmi === null;
     return (
       '<div class="assess-section">' +
       '<div class="assess-grid">' +
@@ -2082,7 +2099,11 @@
       '<div class="bmi-result-value">' + (bmi !== null ? bmi.toFixed(1) : "&ndash;") + "</div>" +
       '<div class="bmi-result-band">' + bmiBand(bmi) + "</div>" +
       '</div>' +
-      '<div class="field-hint-bmi">BMI = weight (kg) &divide; [height (m)]&sup2;. Labelled as system-calculated. Enter your height and weight to calculate it.</div>' +
+      '<div class="field-hint-bmi"' + (outOfRange ? ' style="color:var(--red);font-weight:600"' : "") + ">" +
+      (outOfRange
+        ? "This height and weight combination gives a BMI outside the supported 10&ndash;60 kg/m&sup2; range. Check that height is in cm and weight is in kg."
+        : "BMI = weight (kg) &divide; [height (m)]&sup2;. Labelled as system-calculated. Enter your height and weight to calculate it.") +
+      "</div>" +
       "</div>" +
       "</div>"
     );
@@ -2145,6 +2166,9 @@
           if (!Number.isFinite(number) || number < item.min || number > item.max) valid = false;
         } else if (item.type === "categorical") {
           if (item.options.indexOf(String(val)) === -1) valid = false;
+        } else if (item.name === "bmi") {
+          const number = Number(val);
+          if (!Number.isFinite(number) || number < 10 || number > 60) valid = false;
         }
         if (!valid) invalid.push(item.label);
       } else {
@@ -2177,6 +2201,18 @@
     const state = assessmentState();
     const review = collectAssessmentReview();
 
+    let missingHtml = "";
+    if (!review.canPredict) {
+      const items = review.missing.concat(review.invalid).join(", ");
+      missingHtml = (
+        '<div class="verify-banner red">' +
+        '<span class="banner-icon">' + icon("alert") + "</span>" +
+        "<div><b>Required values are incomplete.</b>" +
+        "<p style=\"margin:0\">" + esc(items) + ". Use Previous to return and complete them before predicting.</p></div>" +
+        "</div>"
+      );
+    }
+
     let warningHtml = "";
     if (review.needsAcknowledge) {
       const items = review.unverified.map(function (label) { return esc(label); }).join(", ");
@@ -2206,6 +2242,7 @@
       '<span class="field-label" style="font-size:13px">Assessment review</span>' +
       '<div class="assess-section-note">Check every value and its source before running the prediction.</div>' +
       "</div></div>" +
+      (missingHtml ? missingHtml : "") +
       (warningHtml ? warningHtml : "") +
       '<div class="review-wrap"><table class="review-table"><thead><tr>' +
       "<th>Health feature</th><th>Entered value</th><th>Source</th></tr></thead><tbody>" +
@@ -2310,11 +2347,58 @@
     if (progress) progress.innerHTML = assessmentStageHTML();
     const body = $("#assessmentBody");
     if (body) {
-      body.innerHTML = renderSectionForKey(step.key);
+      const errorBanner = state.stageError
+        ? '<div class="callout red tiny assess-stage-error" style="margin-bottom:12px">' +
+          icon("alert") + " <b>Required value.</b> " + esc(state.stageError) + "</div>"
+        : "";
+      body.innerHTML = errorBanner + renderSectionForKey(step.key);
       body.scrollTop = 0;
     }
     const foot = $("#assessmentFoot");
     if (foot) foot.innerHTML = assessmentFooterHTML();
+  }
+
+  function validateAssessmentStage(key) {
+    if (key === "blood_pressure" || key === "cholesterol") {
+      const field = key === "blood_pressure" ? "blood_pressure" : "cholesterol";
+      const label = key === "blood_pressure" ? "blood pressure" : "cholesterol";
+      const spec = ASSESS_SCHEMA.find(function (item) { return item.name === field; });
+      const stored = assessmentGet(field);
+      if (!stored || !stored.source || stored.source === "unknown") {
+        return "A " + label + " reading is required before continuing. Select a measurement source and enter a value.";
+      }
+      const value = stored.value === null || stored.value === undefined || stored.value === ""
+        ? NaN
+        : Number(stored.value);
+      if (!Number.isFinite(value)) {
+        return "Enter a " + label + " value before continuing.";
+      }
+      if (spec && (value < spec.min || value > spec.max)) {
+        return "Enter a " + label + " value between " + spec.min + " and " + spec.max + " " + spec.unit + ".";
+      }
+    }
+    if (key === "measurements") {
+      const height = assessmentValueFor("height");
+      const weight = assessmentValueFor("weight");
+      if (height === null || height === "" || weight === null || weight === "") {
+        return "Enter both height and weight so BMI can be calculated.";
+      }
+      if (calculateBMI(height, weight) === null) {
+        return "BMI must be between 10 and 60 kg/m\u00b2. Check that height is in cm and weight is in kg.";
+      }
+    }
+    return "";
+  }
+
+  function focusAssessmentStage(key) {
+    let selector = "";
+    if (key === "blood_pressure") selector = 'input[name="assess-value-blood_pressure"]';
+    else if (key === "cholesterol") selector = 'input[name="assess-value-cholesterol"]';
+    else if (key === "measurements") selector = 'input[name="assess-height"]';
+    let target = selector ? $(selector) : null;
+    if (!target && key === "blood_pressure") target = $('input[name="assess-source-blood_pressure"]');
+    if (!target && key === "cholesterol") target = $('input[name="assess-source-cholesterol"]');
+    if (target && target.focus) target.focus();
   }
 
   function openAssessment() {
@@ -2322,6 +2406,7 @@
     if (!modal) return;
     APP.ui.assessment.open = true;
     APP.ui.assessment.busy = false;
+    APP.ui.assessment.stageError = "";
     modal.hidden = false;
     document.body.classList.add("modal-open");
     renderAssessmentModal();
@@ -2383,14 +2468,20 @@
       assessmentSet("cholesterol", { source: cholSource.value, value: cur.value });
     }
     const bpValue = form.querySelector('input[name="assess-value-blood_pressure"]');
-    if (bpValue && bpValue.value !== "") {
+    if (bpValue) {
       const cur = assessmentGet("blood_pressure") || { source: "self", value: null };
-      assessmentSet("blood_pressure", { source: cur.source || "self", value: Number(bpValue.value) });
+      assessmentSet("blood_pressure", {
+        source: cur.source || "self",
+        value: bpValue.value === "" ? null : Number(bpValue.value),
+      });
     }
     const cholValue = form.querySelector('input[name="assess-value-cholesterol"]');
-    if (cholValue && cholValue.value !== "") {
+    if (cholValue) {
       const cur = assessmentGet("cholesterol") || { source: "self", value: null };
-      assessmentSet("cholesterol", { source: cur.source || "self", value: Number(cholValue.value) });
+      assessmentSet("cholesterol", {
+        source: cur.source || "self",
+        value: cholValue.value === "" ? null : Number(cholValue.value),
+      });
     }
     const selections = [];
     for (let i = 0; i < 3; i++) {
@@ -2400,10 +2491,7 @@
     if (selections.every(function (v) { return v !== null; })) {
       assessmentSet("stress_selections", selections);
     }
-    const height = assessmentValueFor("height");
-    const weight = assessmentValueFor("weight");
-    const bmi = calculateBMI(height, weight);
-    if (bmi !== null) assessmentSet("bmi", bmi);
+    syncAssessmentBmi();
     const stress = calculateStress(assessmentGet("stress_selections") || []);
     if (stress !== null) assessmentSet("stress_level", stress);
   }
@@ -2450,6 +2538,8 @@
         value = raw !== undefined && raw !== null && raw !== "" ? Number(raw) : null;
         if (value === null || !Number.isFinite(value)) {
           missing.push(item.label);
+        } else if (item.name === "bmi" && (value < 10 || value > 60)) {
+          invalid.push("BMI (10\u201360 kg/m\u00b2)");
         } else {
           patient[item.name] = value;
         }
@@ -2466,10 +2556,7 @@
 
   async function handleAssessmentRun() {
     const state = assessmentState();
-    const height = assessmentValueFor("height");
-    const weight = assessmentValueFor("weight");
-    const bmi = calculateBMI(height, weight);
-    if (bmi !== null) assessmentSet("bmi", bmi);
+    syncAssessmentBmi();
     const selections = assessmentGet("stress_selections") || [];
     const stress = calculateStress(selections);
     if (stress !== null) assessmentSet("stress_level", stress);
@@ -2557,7 +2644,7 @@
       APP.ui.resultRecordId = record.id;
       // A completed assessment is saved to history; reset the wizard and close
       // the dialog. The result stays visible on the Predict page.
-      APP.ui.assessment = { step: 1, sections: {}, acknowledged: false, open: false, busy: false };
+      APP.ui.assessment = { step: 1, sections: {}, acknowledged: false, open: false, busy: false, stageError: "" };
       closeAssessment(false);
       navigate("predict");
     } catch (error) {
@@ -3696,6 +3783,7 @@
       if (state.step > 1 && !state.busy) {
         const body = $("#assessmentBody");
         if (body) readDomIntoState(body);
+        state.stageError = "";
         state.step -= 1;
         renderAssessmentModal();
       }
@@ -3704,16 +3792,26 @@
       if (state.step < ASSESS_STEPS.length && !state.busy) {
         const body = $("#assessmentBody");
         if (body) readDomIntoState(body);
+        const current = ASSESS_STEPS[state.step - 1];
+        const error = validateAssessmentStage(current.key);
+        if (error) {
+          state.stageError = error;
+          renderAssessmentModal();
+          focusAssessmentStage(current.key);
+          return;
+        }
+        state.stageError = "";
         state.step += 1;
         renderAssessmentModal();
       }
     } else if (action === "assessment-run") {
       const body = $("#assessmentBody");
       if (body) readDomIntoState(body);
+      assessmentState().stageError = "";
       handleAssessmentRun();
     } else if (action === "assessment-reset") {
       const wasOpen = Boolean(APP.ui.assessment.open);
-      APP.ui.assessment = { step: 1, sections: {}, acknowledged: false, open: wasOpen, busy: false };
+      APP.ui.assessment = { step: 1, sections: {}, acknowledged: false, open: wasOpen, busy: false, stageError: "" };
       APP.ui.assessmentVerification = null;
       if (wasOpen) renderAssessmentModal();
       else renderRoute();
@@ -3795,19 +3893,33 @@
         let value = event.target.value;
         if (event.target.type === "number" && value !== "") value = Number(value);
         assessmentSet(field, { source: cur.source, value: value });
+        if (assessmentState().stageError) {
+          assessmentState().stageError = "";
+          const banner = $(".assess-stage-error");
+          if (banner) banner.remove();
+        }
         if (event.target.type === "number") {
           const key = field.replace("value-", "");
           const item = ASSESS_SCHEMA.find(function (entry) { return entry.name === key; });
           if (item) validateAssessmentNumeric(event.target, item);
         }
         if (field === "height" || field === "weight") {
-          const bmi = calculateBMI(assessmentValueFor("height"), assessmentValueFor("weight"));
-          if (bmi !== null) {
-            assessmentSet("bmi", bmi);
-            const valueEl = $(".bmi-result-value");
-            const bandEl = $(".bmi-result-band");
-            if (valueEl) valueEl.textContent = bmi.toFixed(1);
-            if (bandEl) bandEl.textContent = bmiBand(bmi);
+          const bmi = syncAssessmentBmi();
+          const valueEl = $(".bmi-result-value");
+          const bandEl = $(".bmi-result-band");
+          if (valueEl) valueEl.textContent = bmi !== null ? bmi.toFixed(1) : "\u2013";
+          if (bandEl) bandEl.textContent = bmiBand(bmi);
+          const hint = $(".field-hint-bmi");
+          if (hint) {
+            const height = assessmentValueFor("height");
+            const weight = assessmentValueFor("weight");
+            const hasBoth = height !== null && height !== "" && weight !== null && weight !== "";
+            const outOfRange = hasBoth && bmi === null;
+            hint.style.color = outOfRange ? "var(--red)" : "";
+            hint.style.fontWeight = outOfRange ? "600" : "";
+            hint.innerHTML = outOfRange
+              ? "This height and weight combination gives a BMI outside the supported 10&ndash;60 kg/m&sup2; range. Check that height is in cm and weight is in kg."
+              : "BMI = weight (kg) &divide; [height (m)]&sup2;. Labelled as system-calculated. Enter your height and weight to calculate it.";
           }
         }
       }
@@ -3826,6 +3938,7 @@
         const field = String(event.target.name).replace("assess-source-", "");
         const cur = assessmentGet(field) || { source: "unknown", value: null };
         assessmentSet(field, { source: event.target.value, value: cur.value });
+        assessmentState().stageError = "";
         if (APP.ui.assessment.open) renderAssessmentModal();
         else renderRoute();
       } else if (event.target.name && String(event.target.name).indexOf("assess-stress-") === 0) {

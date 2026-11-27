@@ -1809,11 +1809,16 @@
     { name: "physical_activity", label: "Physical activity", unit: "sessions / week", type: "numeric", stepKey: "lifestyle", source: "user-reported", min: 0, max: 7, step: 1, observed_min: 0, observed_max: 4 },
     { name: "blood_pressure", label: "Blood pressure", unit: "mmHg", type: "source-measured", stepKey: "blood_pressure", min: 70, max: 250, step: 1, observed_min: 90, observed_max: 179 },
     { name: "cholesterol", label: "Cholesterol", unit: "mg/dL", type: "source-measured", stepKey: "cholesterol", min: 100, max: 600, step: 1, observed_min: 150, observed_max: 299 },
-    { name: "height", label: "Height", unit: "cm", type: "numeric", stepKey: "measurements", source: "user-reported", min: 50, max: 250, step: 0.1 },
-    { name: "weight", label: "Weight", unit: "kg", type: "numeric", stepKey: "measurements", source: "user-reported", min: 20, max: 250, step: 0.1 },
+    { name: "height", label: "Height", unit: "cm", type: "numeric", stepKey: "measurements", source: "user-reported", min: 50, max: 250, step: 0.1, hint: "Enter height in centimetres (50\u2013250 cm)." },
+    { name: "weight", label: "Weight", unit: "kg", type: "numeric", stepKey: "measurements", source: "user-reported", min: 20, max: 250, step: 0.1, hint: "Enter weight in kilograms (20\u2013250 kg)." },
     { name: "bmi", label: "Body mass index (BMI)", unit: "kg/m&sup2;", type: "calculated", stepKey: "measurements", source: "system-calculated" },
     { name: "stress_level", label: "Stress level", unit: "score (1-10)", type: "calculated", stepKey: "stress", source: "questionnaire-derived" },
   ];
+
+  // The published model bounds for BMI. These are validation limits only:
+  // BMI is never clipped, capped or replaced.
+  const BMI_MIN = 10;
+  const BMI_MAX = 60;
 
   // Only these ten names are model features. Height and weight are collected
   // solely to calculate BMI and must not be sent to the prediction API.
@@ -1893,13 +1898,48 @@
   function calculateBMI(heightCm, weightKg) {
     const h = Number(heightCm);
     const w = Number(weightKg);
-    if (!Number.isFinite(h) || !Number.isFinite(w)) return null;
+    if (!Number.isFinite(h) || !Number.isFinite(w) || h <= 0 || w <= 0) return null;
     if (h < 50 || h > 250 || w < 20 || w > 250) return null;
+    // BMI = weight (kg) / height (m)^2. The value is returned unchanged
+    // (subject to rounding for display) even when it falls outside the
+    // model-supported range; it is never clipped, capped or replaced.
     const heightM = h / 100;
-    const bmi = Math.round((w / (heightM * heightM)) * 10) / 10;
-    // The trained model accepts BMI only within 10-60 kg/m2.
-    if (bmi < 10 || bmi > 60) return null;
-    return bmi;
+    return Math.round((w / (heightM * heightM)) * 100) / 100;
+  }
+
+  function bmiIsSupported(bmi) {
+    const value = Number(bmi);
+    return Number.isFinite(value) && value >= BMI_MIN && value <= BMI_MAX;
+  }
+
+  function bmiOutsideMessage(bmi) {
+    const value = Number(bmi).toFixed(2);
+    return "The calculated BMI is " + value + " kg/m\u00b2. The model supports BMI between " +
+      BMI_MIN + " and " + BMI_MAX + " kg/m\u00b2. Verify that height is in centimetres and weight is in kilograms. " +
+      "If the measurements are correct, the current prediction model cannot reliably process this BMI.";
+  }
+
+  function bmiHintState(height, weight, bmi) {
+    const h = Number(height);
+    const w = Number(weight);
+    const hasBoth = height !== null && height !== "" && weight !== null && weight !== "" &&
+      Number.isFinite(h) && Number.isFinite(w) && h > 0 && w > 0;
+    if (!hasBoth) {
+      return { tone: "muted", text: "Enter height in centimetres and weight in kilograms to calculate BMI." };
+    }
+    if (h < 50 || h > 250 || w < 20 || w > 250) {
+      return { tone: "error", text: "Height must be between 50 and 250 cm and weight between 20 and 250 kg. Verify the measurements." };
+    }
+    if (bmi === null) {
+      return { tone: "error", text: "Height and weight could not be used to calculate BMI. Verify the measurements." };
+    }
+    if (!bmiIsSupported(bmi)) {
+      return { tone: "error", text: bmiOutsideMessage(bmi) };
+    }
+    if (h < 120 || h > 220 || w < 30 || w > 200) {
+      return { tone: "warn", text: "This measurement combination is unusual for the adult cohort. Verify that height is in cm and weight is in kg." };
+    }
+    return { tone: "muted", text: "BMI = weight (kg) \u00f7 [height (m)]\u00b2. Labelled as system-calculated." };
   }
 
   function syncAssessmentBmi() {
@@ -1954,8 +1994,12 @@
         '<input type="number" id="' + esc(inputId) + '" name="' + esc(inputName) + '" ' +
         'min="' + item.min + '" max="' + item.max + '" step="' + item.step + '" ' +
         'value="' + curValue + '" inputmode="decimal" />' +
-        '<div class="field-hint">Observed range ' + (item.observed_min !== undefined ? item.observed_min : item.min) + "&ndash;" +
-        (item.observed_max !== undefined ? item.observed_max : item.max) + " " + esc(item.unit) + "</div>" +
+        '<div class="field-hint">' +
+        (item.hint
+          ? esc(item.hint)
+          : "Observed range " + (item.observed_min !== undefined ? item.observed_min : item.min) + "&ndash;" +
+            (item.observed_max !== undefined ? item.observed_max : item.max) + " " + esc(item.unit)) +
+        "</div>" +
         '<div class="field-error"></div></div>'
       );
     }
@@ -2085,8 +2129,13 @@
     const height = assessmentValueFor("height");
     const weight = assessmentValueFor("weight");
     const bmi = syncAssessmentBmi();
-    const hasBoth = height !== null && height !== "" && weight !== null && weight !== "";
-    const outOfRange = hasBoth && bmi === null;
+    const hint = bmiHintState(height, weight, bmi);
+    const outside = bmi !== null && !bmiIsSupported(bmi);
+    const band = bmi === null
+      ? "Not calculated"
+      : outside
+        ? "Outside supported range (" + BMI_MIN + "\u2013" + BMI_MAX + ")"
+        : bmiBand(bmi);
     return (
       '<div class="assess-section">' +
       '<div class="assess-grid">' +
@@ -2096,14 +2145,10 @@
       '<div class="bmi-calc">' +
       '<div class="bmi-result">' +
       '<div class="bmi-result-label">Calculated BMI</div>' +
-      '<div class="bmi-result-value">' + (bmi !== null ? bmi.toFixed(1) : "&ndash;") + "</div>" +
-      '<div class="bmi-result-band">' + bmiBand(bmi) + "</div>" +
+      '<div class="bmi-result-value">' + (bmi !== null ? bmi.toFixed(2) : "&ndash;") + "</div>" +
+      '<div class="bmi-result-band">' + esc(band) + "</div>" +
       '</div>' +
-      '<div class="field-hint-bmi"' + (outOfRange ? ' style="color:var(--red);font-weight:600"' : "") + ">" +
-      (outOfRange
-        ? "This height and weight combination gives a BMI outside the supported 10&ndash;60 kg/m&sup2; range. Check that height is in cm and weight is in kg."
-        : "BMI = weight (kg) &divide; [height (m)]&sup2;. Labelled as system-calculated. Enter your height and weight to calculate it.") +
-      "</div>" +
+      '<div class="field-hint-bmi bmi-hint-' + hint.tone + '">' + esc(hint.text) + "</div>" +
       "</div>" +
       "</div>"
     );
@@ -2157,7 +2202,7 @@
       let valid = true;
       let display = "&ndash;";
       if (present) {
-        if (item.name === "bmi") display = Number(val).toFixed(1) + " " + item.unit;
+        if (item.name === "bmi") display = Number(val).toFixed(2) + " " + item.unit;
         else if (item.name === "stress_level") display = String(val) + " / 10";
         else if (typeof val === "number") display = val.toFixed(0) + (item.unit ? " " + item.unit : "");
         else display = String(val);
@@ -2168,9 +2213,13 @@
           if (item.options.indexOf(String(val)) === -1) valid = false;
         } else if (item.name === "bmi") {
           const number = Number(val);
-          if (!Number.isFinite(number) || number < 10 || number > 60) valid = false;
+          if (!Number.isFinite(number) || number < BMI_MIN || number > BMI_MAX) valid = false;
         }
-        if (!valid) invalid.push(item.label);
+        if (!valid) {
+          invalid.push(item.name === "bmi"
+            ? "BMI (" + Number(val).toFixed(2) + " kg/m\u00b2; supported " + BMI_MIN + "\u2013" + BMI_MAX + " kg/m\u00b2)"
+            : item.label);
+        }
       } else {
         missing.push(item.label);
       }
@@ -2349,7 +2398,7 @@
     if (body) {
       const errorBanner = state.stageError
         ? '<div class="callout red tiny assess-stage-error" style="margin-bottom:12px">' +
-          icon("alert") + " <b>Required value.</b> " + esc(state.stageError) + "</div>"
+          icon("alert") + " <b>Check this stage.</b> " + esc(state.stageError) + "</div>"
         : "";
       body.innerHTML = errorBanner + renderSectionForKey(step.key);
       body.scrollTop = 0;
@@ -2380,11 +2429,24 @@
     if (key === "measurements") {
       const height = assessmentValueFor("height");
       const weight = assessmentValueFor("weight");
-      if (height === null || height === "" || weight === null || weight === "") {
-        return "Enter both height and weight so BMI can be calculated.";
+      const h = Number(height);
+      const w = Number(weight);
+      if (height === null || height === "" || weight === null || weight === "" ||
+          !Number.isFinite(h) || !Number.isFinite(w) || h <= 0 || w <= 0) {
+        return "Enter both height in centimetres and weight in kilograms.";
       }
-      if (calculateBMI(height, weight) === null) {
-        return "BMI must be between 10 and 60 kg/m\u00b2. Check that height is in cm and weight is in kg.";
+      if (h < 50 || h > 250) {
+        return "Height must be between 50 and 250 cm. Verify the measurement.";
+      }
+      if (w < 20 || w > 250) {
+        return "Weight must be between 20 and 250 kg. Verify the measurement.";
+      }
+      const bmi = calculateBMI(h, w);
+      if (bmi === null) {
+        return "Height and weight could not be used to calculate BMI. Verify the measurements.";
+      }
+      if (!bmiIsSupported(bmi)) {
+        return bmiOutsideMessage(bmi);
       }
     }
     return "";
@@ -2538,8 +2600,8 @@
         value = raw !== undefined && raw !== null && raw !== "" ? Number(raw) : null;
         if (value === null || !Number.isFinite(value)) {
           missing.push(item.label);
-        } else if (item.name === "bmi" && (value < 10 || value > 60)) {
-          invalid.push("BMI (10\u201360 kg/m\u00b2)");
+        } else if (item.name === "bmi" && (value < BMI_MIN || value > BMI_MAX)) {
+          invalid.push("BMI (" + value.toFixed(2) + " kg/m\u00b2; supported " + BMI_MIN + "\u2013" + BMI_MAX + " kg/m\u00b2)");
         } else {
           patient[item.name] = value;
         }
@@ -3905,21 +3967,24 @@
         }
         if (field === "height" || field === "weight") {
           const bmi = syncAssessmentBmi();
+          const height = assessmentValueFor("height");
+          const weight = assessmentValueFor("weight");
+          const hintState = bmiHintState(height, weight, bmi);
+          const outside = bmi !== null && !bmiIsSupported(bmi);
           const valueEl = $(".bmi-result-value");
           const bandEl = $(".bmi-result-band");
-          if (valueEl) valueEl.textContent = bmi !== null ? bmi.toFixed(1) : "\u2013";
-          if (bandEl) bandEl.textContent = bmiBand(bmi);
+          if (valueEl) valueEl.textContent = bmi !== null ? bmi.toFixed(2) : "\u2013";
+          if (bandEl) {
+            bandEl.textContent = bmi === null
+              ? "Not calculated"
+              : outside
+                ? "Outside supported range (" + BMI_MIN + "\u2013" + BMI_MAX + ")"
+                : bmiBand(bmi);
+          }
           const hint = $(".field-hint-bmi");
           if (hint) {
-            const height = assessmentValueFor("height");
-            const weight = assessmentValueFor("weight");
-            const hasBoth = height !== null && height !== "" && weight !== null && weight !== "";
-            const outOfRange = hasBoth && bmi === null;
-            hint.style.color = outOfRange ? "var(--red)" : "";
-            hint.style.fontWeight = outOfRange ? "600" : "";
-            hint.innerHTML = outOfRange
-              ? "This height and weight combination gives a BMI outside the supported 10&ndash;60 kg/m&sup2; range. Check that height is in cm and weight is in kg."
-              : "BMI = weight (kg) &divide; [height (m)]&sup2;. Labelled as system-calculated. Enter your height and weight to calculate it.";
+            hint.className = "field-hint-bmi bmi-hint-" + hintState.tone;
+            hint.textContent = hintState.text;
           }
         }
       }

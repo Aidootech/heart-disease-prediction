@@ -3118,6 +3118,20 @@ table.table td.model-cell {
   margin-top: 4px;
 }
 
+.bmi-hint-muted {
+  color: var(--slate-500);
+}
+
+.bmi-hint-error {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.bmi-hint-warn {
+  color: var(--amber);
+  font-weight: 600;
+}
+
 /* Stress questionnaire */
 .stress-q {
   border: 1px solid var(--line);

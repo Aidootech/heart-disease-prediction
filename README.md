@@ -164,11 +164,22 @@ definitions and are not reinterpreted.
 
 ### BMI and stress
 
-- The patient enters height (cm) and weight (kg); BMI is calculated as
-  `weight / height(m)²`, displayed immediately, labelled **system calculated**,
-  and validated against the model's **10–60 kg/m²** range. Height and weight
-  themselves are not sent to the API. Combinations that produce an out-of-range
-  BMI are blocked with a clear message instead of being sent to the server.
+- Height is entered in **centimetres** and weight in **kilograms**. BMI is
+  calculated as `weight / height(m)²`, displayed to two decimals, and labelled
+  **system calculated**.
+- BMI between **10 and 60 kg/m²** is accepted. Values below 10 or above 60, and
+  missing, zero or negative height/weight, are rejected. The message shows the
+  calculated BMI, the supported range, the required units, and asks the user to
+  verify the measurements. If the measurements are correct, it explains that the
+  current prediction model cannot reliably process that BMI.
+- Measurements are **never clipped, capped or replaced**, and an out-of-range
+  BMI is never sent to the API. Height and weight themselves are not sent to the
+  API.
+- Unusual but supported height/weight combinations show a verification warning
+  rather than being silently corrected.
+- The **50–250 cm** and **20–250 kg** bounds are interface constraints. The
+  dataset records BMI directly and does not contain height or weight, so no
+  narrower adult-only restriction is inferred.
 - The stress questionnaire uses three 1–5 frequency questions. All three answers
   are required; the average is mapped linearly to the model's 1–10
   `stress_level` as `round((average − 1) / 4 × 9 + 1)` and labelled

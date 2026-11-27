@@ -2685,6 +2685,7 @@ table.table td.model-cell {
   font-size: 12.5px;
   box-shadow: 0 16px 30px -12px rgba(15, 23, 42, 0.5);
   animation: toastIn 200ms ease both;
+  pointer-events: none;
 }
 
 /* Code block */
@@ -2815,4 +2816,591 @@ table.table td.model-cell {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ==========================================================================
+   Guided patient health assessment (extends the existing predict workflow)
+   Flat, professional blue/white. Red/amber reserved for verification status
+   and risk outcomes. No gradients.
+   ========================================================================== */
+
+.assess-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.assess-eyebrow {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--slate-500);
+}
+
+.assess-title {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--navy);
+}
+
+.assess-sub {
+  font-size: 13.5px;
+  color: var(--slate-600);
+  line-height: 1.55;
+  max-width: 620px;
+}
+
+/* Stepper */
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 18px;
+  padding: 0 4px;
+  overflow-x: auto;
+}
+
+.stepper-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 78px;
+}
+
+.stopper-line,
+.stepper-line {
+  position: absolute;
+  top: 22px;
+  left: -50%;
+  right: -50%;
+  height: 2px;
+  background: var(--line-soft);
+  z-index: 0;
+}
+
+.stepper-badge {
+  position: relative;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid var(--slate-400);
+  background: var(--card);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--slate-600);
+  transition: border-color 180ms ease, background 180ms ease, color 180ms ease;
+}
+
+.stepper-item.done .stepper-badge {
+  border-color: var(--green);
+  background: var(--green);
+  color: #ffffff;
+}
+
+.stepper-item.current .stepper-badge {
+  border-color: var(--blue-600);
+  background: var(--blue-600);
+  color: #ffffff;
+  box-shadow: 0 0 0 4px var(--blue-50);
+}
+
+.stepper-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--slate-500);
+  line-height: 1.35;
+  width: 68px;
+}
+
+.stepper-item.current .stepper-label,
+.stepper-item.done .stepper-label {
+  color: var(--navy);
+}
+
+/* Sections */
+.assess-section {
+  margin-bottom: 22px;
+}
+
+.assess-section:last-child {
+  margin-bottom: 10px;
+}
+
+.assess-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.assess-section-title {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.assess-section-note {
+  font-size: 12.5px;
+  color: var(--slate-600);
+  line-height: 1.5;
+  margin-top: 3px;
+  max-width: 640px;
+}
+
+.assess-section-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--slate-500);
+}
+
+.field-source {
+  margin-top: 10px;
+}
+
+.field-source .field-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--slate-600);
+}
+
+.source-group {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.source-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  padding: 7px 10px;
+  font-size: 12.5px;
+  color: var(--navy);
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.source-option input {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border: 1.6px solid var(--slate-400);
+  border-radius: 50%;
+  background: var(--card);
+  cursor: pointer;
+  margin: 0;
+}
+
+.source-option input:checked {
+  border-color: var(--blue-600);
+  background: var(--blue-600);
+}
+
+.source-option input:checked + span {
+  color: var(--navy);
+  font-weight: 600;
+}
+
+.source-option:hover {
+  border-color: #cbd7e6;
+  background: #f8fafc;
+}
+
+.source-note {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--slate-500);
+  line-height: 1.5;
+}
+
+/* Value + source row */
+.value-source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.source-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.source-badge.professional {
+  background: var(--green-50);
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.source-badge.self {
+  background: var(--amber-50);
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.source-badge.unknown {
+  background: #f1f5f9;
+  color: var(--slate-500);
+  border: 1px solid var(--line);
+}
+
+/* BMI calculator */
+.bmi-calc {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.bmi-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.bmi-result {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--blue-50);
+  border: 1px solid #dbeafe;
+}
+
+.bmi-result-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--blue-700);
+  margin-bottom: 4px;
+}
+
+.bmi-result-value {
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--navy);
+  font-variant-numeric: tabular-nums;
+}
+
+.bmi-result-band {
+  font-size: 12px;
+  color: var(--slate-600);
+  margin-top: 2px;
+}
+
+.field-hint-bmi {
+  font-size: 11px;
+  color: var(--slate-500);
+  margin-top: 4px;
+}
+
+/* Stress questionnaire */
+.stress-q {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  background: var(--card);
+  margin-bottom: 12px;
+}
+
+.stress-q-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--navy);
+  margin-bottom: 10px;
+}
+
+.stress-scale {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.stress-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--slate-600);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease, color 150ms ease;
+}
+
+.stress-btn:hover {
+  border-color: #c7d9f8;
+  background: var(--blue-50);
+  color: var(--blue-600);
+}
+
+.stress-btn.selected {
+  border-color: var(--blue-600);
+  background: var(--blue-600);
+  color: #ffffff;
+  box-shadow: 0 0 0 3px var(--blue-50);
+}
+
+.stress-btn label {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  margin: 0;
+}
+
+.stress-btn input {
+  display: none;
+}
+
+.stress-help {
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--slate-500);
+  line-height: 1.5;
+}
+
+/* Review table */
+.review-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 8px;
+}
+
+.review-table th {
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--slate-500);
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.review-table td {
+  padding: 10px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 13px;
+  color: var(--navy);
+}
+
+.review-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.review-k {
+  font-weight: 600;
+  width: 34%;
+}
+
+.review-v {
+  font-variant-numeric: tabular-nums;
+  width: 30%;
+}
+
+.review-source {
+  width: 36%;
+}
+
+/* Verification banners */
+.verify-banner {
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.verify-banner.amber {
+  background: var(--amber-50);
+  border: 1px solid #fde68a;
+  color: #7c3a12;
+}
+
+.verify-banner.red {
+  background: var(--red-50);
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+
+.verify-banner .banner-icon {
+  flex: 0 0 auto;
+  font-size: 16px;
+  margin-top: 2px;
+}
+
+.verify-banner .banner-icon svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.verify-banner > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.verify-banner b {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+
+.verify-banner ol,
+.verify-banner ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.verify-banner li {
+  margin-bottom: 3px;
+}
+
+/* Acknowledgement */
+.ack-box {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  background: var(--card);
+  margin-bottom: 16px;
+}
+
+.ack-box .field-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--slate-600);
+  display: block;
+  margin-bottom: 8px;
+}
+
+.ack-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--navy);
+  line-height: 1.55;
+}
+
+.ack-row input {
+  margin-top: 2px;
+  flex: 0 0 auto;
+}
+
+/* Actions */
+.assess-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.assess-actions .row {
+  justify-content: space-between;
+  width: 100%;
+}
+
+.incomplete-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--red-50);
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+
+.complete-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--green-50);
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.complete-badge svg,
+.incomplete-badge svg {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+  vertical-align: -2px;
+}
+
+/* Post-prediction guidance */
+.guidance-list {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  font-size: 12.5px;
+  color: var(--slate-600);
+  line-height: 1.65;
+}
+
+.guidance-list li {
+  margin-bottom: 4px;
+}
+
+.urgent-notice {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--red-50);
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  font-size: 12px;
+  line-height: 1.55;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.urgent-notice svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+/* Mobile adjustments for assessment */
+@media (max-width: 720px) {
+  .stepper-label { width: 56px; font-size: 10px; }
+  .stepper-line { top: 18px; }
+  .bmi-result-value { font-size: 22px; }
+  .review-table td, .review-table th { padding: 8px; font-size: 12px; }
+  .assess-actions { flex-direction: column; }
+  .assess-actions .row { flex-direction: column; gap: 8px; }
 }

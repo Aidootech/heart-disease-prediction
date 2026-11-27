@@ -59,6 +59,11 @@ Passwords are stored as SHA-256 digests (with a deterministic fallback when
 - **Explore the demo** with the seeded account `demo@cardiocare.app` /
   `demo1234`.
 
+Predictions can be entered directly on the Predict page or through a guided,
+step-by-step assessment that records how blood pressure and cholesterol were
+obtained. See [Guided patient health assessment](#guided-patient-health-assessment)
+below.
+
 Every prediction is saved per user under `cc_history_v2:<email>` (capped at 60
 records). The History section supports search and risk filtering, per-row
 **CSV/JSON download**, whole-history **CSV/JSON export**, single-row deletion and
@@ -71,11 +76,113 @@ The signed-in shell contains exactly six navigation items:
 | Section | Contents |
 | --- | --- |
 | **Dashboard** | Image slideshow, cohort KPIs, heart overview, average vitals, cross-validated F1 by model, selected model, recent predictions, target distribution |
-| **Predict** | Ten-field patient form, model picker, serverless scoring, probability meter, drivers, clinical indicators, cross-model comparison, result download |
+| **Predict** | Ten-field patient form, model picker, serverless scoring, probability meter, drivers, clinical indicators, cross-model comparison, result download, and an entry point to the guided assessment |
 | **Models** | Model KPIs, comparison table, ROC curves, confusion matrix, classification report, algorithm cards, training timeline and run record |
 | **Dataset** | Record preview, target distribution, disease rate by sex, numeric summaries, IQR bars, correlation heatmap, data-quality notes |
 | **History** | Per-user records with search, risk filter, count badge, CSV/JSON export, row download and deletion |
 | **Profile** | Editable clinician details, account statistics, data download, sign out, clear history and account deletion |
+
+---
+
+## Guided patient health assessment
+
+The Predict page keeps the direct ten-field form and adds a **Guided assessment**
+entry point (`#/assessment`). The guided path walks a patient through the same
+ten model features in eight steps, records how key measurements were obtained,
+and reuses the existing prediction API without changing the model, feature
+order, preprocessing or decision rule.
+
+### Assessment steps
+
+1. Personal information — age and sex.
+2. Medical & family history — diabetes and family history of heart disease.
+3. Lifestyle — smoking status and physical activity.
+4. Blood pressure — source and value.
+5. Cholesterol — source and value.
+6. Weight & height — BMI is calculated automatically.
+7. Stress assessment — a short self-reported questionnaire.
+8. Assessment review — every feature, its value, its source, and a warning /
+   acknowledgement step.
+
+Progress is shown in a stepper. Previous/Next navigation preserves entered
+values, and the final review marks any incomplete requirement before prediction
+is allowed.
+
+### Blood pressure and cholesterol sources
+
+Blood pressure can be recorded as:
+
+- **Professionally measured** — hospital, clinic, pharmacy or qualified
+  healthcare professional.
+- **Self-measured** — a personal monitor, clearly labelled as unverified.
+- **Unknown or not tested** — the patient can continue, but prediction stays
+  blocked until a value is supplied.
+
+Cholesterol can be recorded as:
+
+- **Laboratory tested** — a laboratory or healthcare-provider result, labelled
+  as laboratory reported.
+- **Self-reported / unverified** — a value the patient cannot confirm was
+  laboratory-verified.
+- **Unknown or not tested** — the patient can continue, but prediction stays
+  blocked until a value is supplied.
+
+The Blood pressure step includes measurement guidance: rest before measuring,
+sit with back support and feet flat, place the cuff on the bare upper arm, keep
+the arm at heart level, and avoid talking.
+
+### Measurement ambiguity
+
+The published feature schema defines `blood_pressure` as **systolic blood
+pressure in mmHg** and `cholesterol` as **total serum cholesterol in mg/dL**.
+The interface collects a single value for each, matching the trained model. The
+original workbook does not include a separate data dictionary beyond this
+schema, so these definitions are treated as the established project
+definitions and are not reinterpreted.
+
+### Missing, unverified and ineligible values
+
+- All ten model features remain required. No values are invented, estimated or
+  inferred from symptoms.
+- A prediction is blocked when a required feature is missing, invalid or
+  unknown. The review page lists exactly what remains incomplete.
+- Self-measured or self-reported values are allowed, but the patient must
+  acknowledge a verification warning before the prediction runs.
+- The results page adds a dynamic **health information notice** naming the
+  unverified measurement(s). If both are professionally verified, that notice
+  is omitted; the general academic/non-diagnostic disclaimer always remains.
+
+### BMI and stress
+
+- The patient enters height (cm) and weight (kg); BMI is calculated as
+  `weight / height(m)²`, displayed immediately, labelled **system calculated**,
+  and validated against plausible ranges. Height and weight themselves are not
+  sent to the API.
+- The stress questionnaire uses three 1–5 frequency questions. All three answers
+  are required; the average is mapped linearly to the model's 1–10
+  `stress_level` as `round((average − 1) / 4 × 9 + 1)` and labelled
+  **questionnaire derived**. It is a self-reported assessment, not a clinical
+  diagnosis.
+
+### After prediction
+
+The result page keeps the existing probability, drivers, indicators and model
+comparison, and adds:
+
+- a plain-language explanation of the estimate;
+- professional-measurement and lifestyle guidance;
+- an urgent-care notice for chest pain, severe breathing difficulty, fainting
+  or stroke-like symptoms;
+- a reminder that the tool is an academic prototype, not a diagnosis.
+
+### Persistence
+
+Assessment answers live in memory for the current browser session only.
+Refreshing the page resets the assessment, consistent with the existing
+client-side design. A completed prediction is saved to the same per-user
+history store as direct-form predictions, with the measurement sources,
+verification statuses, units and acknowledgement flag attached. No new database
+or server-side patient store is introduced.
 
 ---
 
@@ -165,7 +272,7 @@ Heart-disease-prediction/
 │   ├── index.html            # Auth screen + six-section app shell
 │   ├── assets/
 │   │   ├── styles.css        # Blue/white design system
-│   │   ├── app.js            # Auth, routing, charts, history, export
+│   │   ├── app.js            # Auth, routing, guided assessment, charts, history, export
 │   │   └── images/           # Login visual, slideshow slides, heart graphic
 │   └── data/{dataset,models,training}.json
 ├── screenshots/              # Refreshed UI captures

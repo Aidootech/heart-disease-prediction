@@ -8,6 +8,7 @@
   const ROUTES = {
     dashboard: "Dashboard",
     predict: "Predict",
+    assessment: "Assessment",
     models: "Models",
     dataset: "Dataset",
     history: "History",
@@ -19,6 +20,7 @@
     training: "models",
     evaluation: "models",
     about: "profile",
+    assess: "assessment",
   };
 
   const METRIC_ORDER = ["accuracy", "precision", "recall", "f1", "roc_auc"];
@@ -92,6 +94,12 @@
       historyFilter: "all",
       datasetTab: "overview",
       ready: false,
+      assessment: {
+        step: 1,
+        sections: {},
+        acknowledged: false,
+      },
+      assessmentVerification: null,
     },
   };
 
@@ -352,6 +360,8 @@
       '<path d="M3 12h4l1.6-3.4 2.6 7L14 12h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
     users:
       '<circle cx="9" cy="8.5" r="3.5" stroke="currentColor" stroke-width="1.7"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0M16 5.4a3.4 3.4 0 0 1 0 6.4M17.4 14.6a5.8 5.8 0 0 1 3.8 5.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+    user:
+      '<circle cx="12" cy="8" r="3.8" stroke="currentColor" stroke-width="1.7"/><path d="M4.8 20.2a7.2 7.2 0 0 1 14.4 0" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
     layers:
       '<path d="m12 3.5 8 4.2-8 4.2-8-4.2 8-4.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m4 12.2 8 4.2 8-4.2M4 16.4l8 4.2 8-4.2" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>',
     shield:
@@ -725,7 +735,8 @@
     closeNotifications();
 
     $$("[data-route]").forEach(function (item) {
-      const active = item.getAttribute("data-route") === route;
+      const itemRoute = item.getAttribute("data-route");
+      const active = itemRoute === route || (route === "assessment" && itemRoute === "predict");
       item.classList.toggle("active", active);
       if (active) item.setAttribute("aria-current", "page");
       else item.removeAttribute("aria-current");
@@ -740,6 +751,7 @@
     try {
       if (route === "dashboard") html = renderDashboard();
       else if (route === "predict") html = renderPredict();
+      else if (route === "assessment") html = renderAssessment();
       else if (route === "models") html = renderModels();
       else if (route === "dataset") html = renderDataset();
       else if (route === "history") html = renderHistory();
@@ -756,6 +768,13 @@
     const view = $("#view");
     if (view) view.innerHTML = html;
     window.scrollTo({ top: 0, behavior: "auto" });
+
+    if (route === "assessment") {
+      const currentStep = $(".stepper-item.current");
+      if (currentStep && currentStep.scrollIntoView) {
+        currentStep.scrollIntoView({ behavior: "auto", block: "nearest", inline: "center" });
+      }
+    }
 
     if (route === "dashboard") startSlideshow();
     refreshChromeCounts();
@@ -1353,7 +1372,7 @@
       .join("");
 
     const resultHtml = APP.ui.result
-      ? predictionResultHTML(APP.ui.result)
+      ? predictionResultHTML(APP.ui.result, APP.ui.assessmentVerification || null)
       : '<div class="card lift"><div class="empty" style="padding:36px 18px">' +
         '<div class="empty-icon">' + icon("stethoscope") + "</div>" +
         "<h3>No assessment yet</h3>" +
@@ -1366,7 +1385,8 @@
       '<h1 class="mt-1">Estimate heart disease probability</h1>' +
       "<p>Score one patient with the selected verified classifier. All values follow the published feature schema.</p></div>" +
       '<div class="page-actions"><span class="pill">' + icon("shield") + " P &ge; 0.50 decision rule</span>" +
-      '<a class="btn ghost" href="#/models">View models</a></div></div>' +
+      '<a class="btn ghost" href="#/models">View models</a>' +
+      '<a class="btn primary sm" href="#/assessment">' + icon("user") + " Guided assessment</a></div></div>" +
 
       '<div class="predict-grid">' +
       '<div class="stack">' +
@@ -1507,7 +1527,7 @@
       });
   }
 
-  function predictionResultHTML(payload) {
+  function predictionResultHTML(payload, verification) {
     const positive = Number(payload.prediction) === 1;
     const probability = Number(payload.probability) || 0;
     const band = payload.risk_band || {};
@@ -1591,6 +1611,7 @@
       '<div class="result-top"><span class="label">Assessment result</span>' +
       '<span class="badge blue">' + esc(payload.model_name || "") + "</span></div>" +
       '<div class="result-body">' + warningHtml +
+      (verification ? assessmentVerificationNotice(verification) : "") +
       '<div class="result-status ' + (positive ? "positive" : "negative") + '">' +
       '<span class="result-status-icon">' + icon(positive ? "alert" : "check") + "</span>" +
       "<div><div class=\"result-status-title\">" + esc(payload.label) + "</div>" +
@@ -1610,6 +1631,7 @@
       '<div class="table-wrap mt-2"><table class="table" style="min-width:0"><thead><tr>' +
       "<th>Model</th><th class=\"num\">Probability</th><th>Outcome</th></tr></thead><tbody>" +
       comparisonRows + "</tbody></table></div></div>" +
+      healthGuidanceHTML(payload, verification) +
       '<div class="result-section"><div class="row" style="justify-content:space-between">' +
       '<button type="button" class="btn green sm" data-action="download-result">' + icon("download") +
       " Download result</button>" +
@@ -1681,6 +1703,7 @@
       APP.ui.result = payload;
       APP.ui.lastPatient = read.patient;
       APP.ui.selectedModel = key;
+      APP.ui.assessmentVerification = null;
 
       const record = {
         id: "p_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
@@ -1755,6 +1778,786 @@
       });
     }
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  /* ======================================================================
+     Guided patient health assessment
+     Extends the existing prediction workflow with a multi-step, guided
+     assessment that collects the same ten model features, tracks measurement
+     verification status, and runs the existing prediction pipeline.
+     ====================================================================== */
+  const ASSESS_STEPS = [
+    { key: "personal", title: "Personal information", sub: "Age and biological sex" },
+    { key: "history", title: "Medical & family history", sub: "Diabetes and family heart disease history" },
+    { key: "lifestyle", title: "Lifestyle", sub: "Smoking status and physical activity" },
+    { key: "blood_pressure", title: "Blood pressure", sub: "How was your blood pressure measured?" },
+    { key: "cholesterol", title: "Cholesterol", sub: "How was your cholesterol measured?" },
+    { key: "measurements", title: "Weight & height", sub: "Body mass index is calculated from your measurements" },
+    { key: "stress", title: "Stress assessment", sub: "Short self-assessment questionnaire" },
+    { key: "review", title: "Assessment review", sub: "Review your entries before scoring" },
+  ];
+
+  const ASSESS_SCHEMA = [
+    { name: "age", label: "Age", unit: "years", type: "numeric", stepKey: "personal", source: "user-reported", min: 18, max: 100, step: 1, observed_min: 30, observed_max: 79 },
+    { name: "sex", label: "Sex", type: "categorical", options: ["Female", "Male"], stepKey: "personal", source: "user-reported" },
+    { name: "diabetes", label: "Diabetes", type: "categorical", options: ["No", "Yes"], stepKey: "history", source: "user-reported" },
+    { name: "family_history", label: "Family history of heart disease", type: "categorical", options: ["No", "Yes"], stepKey: "history", source: "user-reported" },
+    { name: "smoker", label: "Smoking status", type: "categorical", options: ["No", "Yes"], stepKey: "lifestyle", source: "user-reported" },
+    { name: "physical_activity", label: "Physical activity", unit: "sessions / week", type: "numeric", stepKey: "lifestyle", source: "user-reported", min: 0, max: 7, step: 1, observed_min: 0, observed_max: 4 },
+    { name: "blood_pressure", label: "Blood pressure", unit: "mmHg", type: "source-measured", stepKey: "blood_pressure", min: 70, max: 250, step: 1, observed_min: 90, observed_max: 179 },
+    { name: "cholesterol", label: "Cholesterol", unit: "mg/dL", type: "source-measured", stepKey: "cholesterol", min: 100, max: 600, step: 1, observed_min: 150, observed_max: 299 },
+    { name: "height", label: "Height", unit: "cm", type: "numeric", stepKey: "measurements", source: "user-reported", min: 50, max: 250, step: 0.1 },
+    { name: "weight", label: "Weight", unit: "kg", type: "numeric", stepKey: "measurements", source: "user-reported", min: 20, max: 250, step: 0.1 },
+    { name: "bmi", label: "Body mass index (BMI)", unit: "kg/m&sup2;", type: "calculated", stepKey: "measurements", source: "system-calculated" },
+    { name: "stress_level", label: "Stress level", unit: "score (1-10)", type: "calculated", stepKey: "stress", source: "questionnaire-derived" },
+  ];
+
+  // Only these ten names are model features. Height and weight are collected
+  // solely to calculate BMI and must not be sent to the prediction API.
+  const MODEL_FEATURE_NAMES = [
+    "age", "blood_pressure", "cholesterol", "bmi", "physical_activity",
+    "stress_level", "sex", "smoker", "diabetes", "family_history",
+  ];
+
+  const BP_SOURCES = [
+    { key: "professional", label: "Professionally measured", note: "Reading from a hospital, clinic, pharmacy or qualified healthcare professional." },
+    { key: "self", label: "Self-measured", note: "Reading from a personal blood pressure monitor. Labelled as self-measured and unverified." },
+    { key: "unknown", label: "Unknown or not tested", note: "You do not know your blood pressure or have never had it measured." },
+  ];
+  const CHOLESTEROL_SOURCES = [
+    { key: "laboratory", label: "Laboratory tested", note: "Result from a laboratory or healthcare provider (lipid profile). Labelled as laboratory reported." },
+    { key: "self", label: "Self-reported / unverified", note: "You have a value but cannot confirm it was obtained or verified through a laboratory or healthcare facility." },
+    { key: "unknown", label: "Unknown or not tested", note: "You do not know your cholesterol level or have never had a cholesterol test." },
+  ];
+
+  function assessmentState() {
+    return APP.ui.assessment;
+  }
+
+  function assessmentGet(fieldName) {
+    const sections = assessmentState().sections || {};
+    for (const key of Object.keys(sections)) {
+      const sec = sections[key];
+      if (sec && sec[fieldName] !== undefined) return sec[fieldName];
+    }
+    return undefined;
+  }
+
+  function assessmentSet(fieldName, value) {
+    const state = assessmentState();
+    state.sections = state.sections || {};
+    let owner = null;
+    for (const s of ASSESS_SCHEMA) {
+      if (s.name === fieldName) { owner = s.stepKey; break; }
+    }
+    // Stress answers are an auxiliary array used to derive stress_level.
+    if (fieldName === "stress_selections") owner = "stress";
+    if (!owner) return;
+    state.sections[owner] = state.sections[owner] || {};
+    state.sections[owner][fieldName] = value;
+  }
+
+  function assessmentValueFor(fieldName) {
+    const stored = assessmentGet(fieldName);
+    if (stored === null || stored === undefined) return null;
+    if (typeof stored === "object" && !Array.isArray(stored)) {
+      return stored.value !== undefined ? stored.value : null;
+    }
+    return stored;
+  }
+
+  function assessmentSourceFor(fieldName) {
+    const stored = assessmentGet(fieldName);
+    return stored && stored.source ? stored.source : null;
+  }
+
+  function sourceBadgeClass(source) {
+    if (source === "professional" || source === "laboratory") return "professional";
+    if (source === "self") return "self";
+    return "unknown";
+  }
+
+  function sourceLabel(source) {
+    if (source === "professional") return "Professionally measured";
+    if (source === "laboratory") return "Laboratory reported";
+    if (source === "self") return "Self-reported / unverified";
+    if (source === "system-calculated") return "System calculated";
+    if (source === "questionnaire-derived") return "Questionnaire derived";
+    if (source === "user-reported") return "User-reported";
+    return "Not provided";
+  }
+
+  function calculateBMI(heightCm, weightKg) {
+    const h = Number(heightCm);
+    const w = Number(weightKg);
+    if (!Number.isFinite(h) || !Number.isFinite(w)) return null;
+    if (h < 50 || h > 250 || w < 20 || w > 250) return null;
+    const heightM = h / 100;
+    return Math.round((w / (heightM * heightM)) * 10) / 10;
+  }
+
+  function bmiBand(bmi) {
+    if (bmi === null || bmi === undefined) return "Not calculated";
+    if (bmi < 18.5) return "Underweight";
+    if (bmi < 25) return "Healthy weight";
+    if (bmi < 30) return "Overweight";
+    return "Obese";
+  }
+
+  function calculateStress(selections) {
+    if (!Array.isArray(selections) || selections.length < 3) return null;
+    const values = selections.slice(0, 3).map(Number);
+    if (values.some(function (value) { return !Number.isFinite(value); })) return null;
+    const avg = values.reduce(function (a, b) { return a + b; }, 0) / 3;
+    return Math.round((avg - 1) / 4 * 9 + 1);
+  }
+
+  function validateAssessmentNumeric(input, item) {
+    if (!input || !item) return;
+    const field = input.closest(".field");
+    const errorBox = field ? field.querySelector(".field-error") : null;
+    const raw = String(input.value || "").trim();
+    let message = "";
+    if (raw !== "") {
+      const value = Number(raw);
+      if (!Number.isFinite(value)) message = "Enter a number.";
+      else if (value < item.min || value > item.max) {
+        const unit = item.unit ? " " + item.unit.replace(/&sup2;/g, "\u00b2") : "";
+        message = "Use " + item.min + "\u2013" + item.max + unit + ".";
+      }
+    }
+    if (field) field.classList.toggle("invalid", Boolean(message));
+    if (errorBox) errorBox.textContent = message;
+  }
+
+  function fieldInputHTML(item, value) {
+    const inputName = "assess-" + item.name;
+    const inputId = "assess-" + item.name;
+    const curValue = value !== null && value !== undefined ? esc(value) : "";
+    if (item.type === "numeric") {
+      return (
+        '<div class="field" data-field="' + esc(inputName) + '">' +
+        '<label class="field-label" for="' + esc(inputId) + '">' + esc(item.label) +
+        '<span class="field-unit">' + esc(item.unit) + "</span></label>" +
+        '<input type="number" id="' + esc(inputId) + '" name="' + esc(inputName) + '" ' +
+        'min="' + item.min + '" max="' + item.max + '" step="' + item.step + '" ' +
+        'value="' + curValue + '" inputmode="decimal" />' +
+        '<div class="field-hint">Observed range ' + (item.observed_min !== undefined ? item.observed_min : item.min) + "&ndash;" +
+        (item.observed_max !== undefined ? item.observed_max : item.max) + " " + esc(item.unit) + "</div>" +
+        '<div class="field-error"></div></div>'
+      );
+    }
+    if (item.type === "categorical") {
+      const options = item.options.map(function (option) {
+        return (
+          "<label><input type=\"radio\" name=\"" + esc(inputName) + "\" value=\"" + esc(option) + "\"" +
+          (String(value) === option ? " checked" : "") + " /><span>" + esc(option) + "</span></label>"
+        );
+      }).join("");
+      return (
+        '<div class="field" data-field="' + esc(inputName) + '">' +
+        '<span class="field-label">' + esc(item.label) + "</span>" +
+        '<div class="segmented">' + options + "</div>" +
+        '<div class="field-error"></div></div>'
+      );
+    }
+    return "";
+  }
+
+  function sourceSelectorHTML(fieldName, sources, currentSource, currentValue) {
+    const value = currentValue !== null && currentValue !== undefined ? esc(currentValue) : "";
+    const items = sources.map(function (src) {
+      const checked = currentSource === src.key ? " checked" : "";
+      return (
+        '<label class="source-option">' +
+        '<input type="radio" name="assess-source-' + esc(fieldName) + '" value="' + esc(src.key) + '"' + checked + " />" +
+        '<span>' + esc(src.label) + "</span>" +
+        "</label>"
+      );
+    }).join("");
+    const showValue = currentSource !== "unknown";
+    const valueInput = showValue ? (
+      '<div class="field" data-field="assess-value-' + esc(fieldName) + '" style="margin-top:8px">' +
+      '<label class="field-label" for="assess-value-' + esc(fieldName) + '">' +
+      (fieldName === "blood_pressure" ? "Blood pressure reading" : "Cholesterol reading") +
+      '<span class="field-unit">' + (fieldName === "blood_pressure" ? "mmHg" : "mg/dL") + "</span></label>" +
+      '<input type="number" id="assess-value-' + esc(fieldName) + '" name="assess-value-' + esc(fieldName) + '" ' +
+      'min="' + (fieldName === "blood_pressure" ? 70 : 100) + '" max="' + (fieldName === "blood_pressure" ? 250 : 600) + '" step="1" ' +
+      'value="' + value + '" inputmode="decimal" placeholder="Enter value" />' +
+      '<div class="field-error"></div></div>'
+    ) : "";
+    const activeSrc = sources.find(function (s) { return s.key === currentSource; }) || sources[0];
+    return (
+      '<div class="source-group">' + items + "</div>" +
+      '<div class="source-note">' + esc(activeSrc.note) + "</div>" +
+      valueInput
+    );
+  }
+
+  function renderStepper() {
+    const state = assessmentState();
+    const current = state.step;
+    return (
+      '<div class="stepper">' +
+      ASSESS_STEPS.map(function (step, index) {
+        const done = index + 1 < current;
+        const cur = index + 1 === current;
+        return (
+          '<div class="stepper-item' + (done ? " done" : "") + (cur ? " current" : "") + '">' +
+          '<div class="stepper-line"></div>' +
+          '<span class="stepper-badge">' + String(index + 1) + "</span>" +
+          '<span class="stepper-label">' + esc(step.title) + "</span>" +
+          "</div>"
+        );
+      }).join("") +
+      "</div>"
+    );
+  }
+
+  function renderSectionForField(index, value) {
+    return fieldInputHTML(ASSESS_SCHEMA[index], value);
+  }
+
+  function renderSectionPersonal() {
+    return (
+      '<div class="assess-section">' +
+      renderSectionForField(0, assessmentValueFor("age")) +
+      renderSectionForField(1, assessmentValueFor("sex")) +
+      "</div>"
+    );
+  }
+
+  function renderSectionHistory() {
+    return (
+      '<div class="assess-section">' +
+      renderSectionForField(2, assessmentValueFor("diabetes")) +
+      renderSectionForField(3, assessmentValueFor("family_history")) +
+      "</div>"
+    );
+  }
+
+  function renderSectionLifestyle() {
+    return (
+      '<div class="assess-section">' +
+      renderSectionForField(4, assessmentValueFor("smoker")) +
+      renderSectionForField(5, assessmentValueFor("physical_activity")) +
+      "</div>"
+    );
+  }
+
+  function renderSectionBloodPressure() {
+    const cur = assessmentGet("blood_pressure") || { source: "unknown", value: null };
+    return (
+      '<div class="assess-section">' +
+      '<div class="field-source">' +
+      '<span class="field-label">How was your blood pressure measured?</span>' +
+      sourceSelectorHTML("blood_pressure", BP_SOURCES, cur.source, cur.value) +
+      "</div>" +
+      '<div class="source-note">The model uses a single blood pressure value in mmHg. The published feature schema defines this as systolic blood pressure. If you do not know your reading, select "Unknown or not tested" &mdash; you can continue, but a prediction will not be possible until a value is provided.</div>' +
+      '<div class="callout mt-2 tiny">' + icon("heart") +
+      " <b>How to measure blood pressure.</b>" +
+      '<ul class="guidance-list" style="margin-top:6px">' +
+      "<li>Rest for about five minutes before taking the measurement.</li>" +
+      "<li>Sit with your back supported and your feet flat on the floor.</li>" +
+      "<li>Place the cuff on your bare upper arm, not over clothing.</li>" +
+      "<li>Keep your arm supported at heart level.</li>" +
+      "<li>Avoid talking during the measurement.</li>" +
+      "</ul></div>" +
+      "</div>"
+    );
+  }
+
+  function renderSectionCholesterol() {
+    const cur = assessmentGet("cholesterol") || { source: "unknown", value: null };
+    return (
+      '<div class="assess-section">' +
+      '<div class="field-source">' +
+      '<span class="field-label">How was your cholesterol measured?</span>' +
+      sourceSelectorHTML("cholesterol", CHOLESTEROL_SOURCES, cur.source, cur.value) +
+      "</div>" +
+      '<div class="source-note">Cholesterol is obtained through a blood test (commonly a lipid profile) and cannot be determined from symptoms or a questionnaire. The published feature schema defines this as total serum cholesterol in mg/dL. If you do not know your level, select "Unknown or not tested" &mdash; you can continue, but a prediction will not be possible until a value is provided.</div>' +
+      "</div>"
+    );
+  }
+
+  function renderSectionMeasurements() {
+    const height = assessmentValueFor("height");
+    const weight = assessmentValueFor("weight");
+    const bmi = calculateBMI(height, weight);
+    if (bmi !== null) assessmentSet("bmi", bmi);
+    return (
+      '<div class="assess-section">' +
+      renderSectionForField(8, height) +
+      renderSectionForField(9, weight) +
+      '<div class="bmi-calc">' +
+      '<div class="bmi-result">' +
+      '<div class="bmi-result-label">Calculated BMI</div>' +
+      '<div class="bmi-result-value">' + (bmi !== null ? bmi.toFixed(1) : "&ndash;") + "</div>" +
+      '<div class="bmi-result-band">' + bmiBand(bmi) + "</div>" +
+      '</div>' +
+      '<div class="field-hint-bmi">BMI = weight (kg) &divide; [height (m)]&sup2;. Labelled as system-calculated. Enter your height and weight to calculate it.</div>' +
+      "</div>" +
+      "</div>"
+    );
+  }
+
+  function renderSectionStress() {
+    const selections = assessmentGet("stress_selections") || [];
+    const stress = calculateStress(selections);
+    if (stress !== null) assessmentSet("stress_level", stress);
+    const qs = [
+      "How often do you feel overwhelmed by daily responsibilities?",
+      "How often do you find it difficult to relax or unwind?",
+      "How often do you feel under pressure or tense?",
+    ];
+    const labels = ["Never", "Rarely", "Sometimes", "Often", "Always"];
+    return (
+      '<div class="assess-section">' +
+      '<div class="source-note">Answer based on how you have been feeling over the past couple of weeks. Responses are converted to a stress score from 1 to 10 and labelled as questionnaire-derived &mdash; a self-reported assessment, not a clinical diagnosis.</div>' +
+      qs.map(function (q, index) {
+        return (
+          '<div class="stress-q">' +
+          '<div class="stress-q-title">' + String(index + 1) + ". " + esc(q) + "</div>" +
+          '<div class="stress-scale">' +
+          labels.map(function (label, rating) {
+            const selected = selections[index] === rating + 1 ? " selected" : "";
+            return (
+              '<label class="stress-btn' + selected + '"><input type="radio" name="assess-stress-' + index + '" value="' + (rating + 1) + '"' +
+              (selections[index] === rating + 1 ? " checked" : "") + " /><span>" + label + "</span></label>"
+            );
+          }).join("") +
+          "</div>" +
+          "</div>"
+        );
+      }).join("") +
+      '<div class="stress-help">Stress level: ' + (stress !== null ? stress : "&ndash;") + " / 10 &middot; " +
+      (stress !== null ? "Questionnaire-derived self-assessment" : "Not yet answered") + ".</div>" +
+      "</div>"
+    );
+  }
+
+  function renderSectionReview() {
+    const state = assessmentState();
+    const rows = [];
+    const missing = [];
+    const invalid = [];
+    const unverified = [];
+
+    ASSESS_SCHEMA.forEach(function (item) {
+      const val = assessmentValueFor(item.name);
+      const src = assessmentSourceFor(item.name) || item.source || "user-reported";
+      const present = val !== null && val !== undefined && val !== "";
+      let valid = true;
+      let display = "&ndash;";
+      if (present) {
+        if (item.name === "bmi") display = Number(val).toFixed(1) + " " + item.unit;
+        else if (item.name === "stress_level") display = String(val) + " / 10";
+        else if (typeof val === "number") display = val.toFixed(0) + (item.unit ? " " + item.unit : "");
+        else display = String(val);
+        if (item.type === "numeric" || item.type === "source-measured") {
+          const number = Number(val);
+          if (!Number.isFinite(number) || number < item.min || number > item.max) valid = false;
+        } else if (item.type === "categorical") {
+          if (item.options.indexOf(String(val)) === -1) valid = false;
+        }
+        if (!valid) invalid.push(item.label);
+      } else {
+        missing.push(item.label);
+      }
+      if ((item.name === "blood_pressure" || item.name === "cholesterol") && (src === "self" || src === "unknown")) {
+        unverified.push(item.label);
+      }
+      rows.push(
+        "<tr>" +
+        '<td class="review-k">' + esc(item.label) + "</td>" +
+        '<td class="review-v">' + display + "</td>" +
+        '<td class="review-source"><span class="source-badge ' + sourceBadgeClass(src) + '">' + esc(sourceLabel(src)) + "</span></td>" +
+        "</tr>"
+      );
+    });
+
+    const canPredict = missing.length === 0 && invalid.length === 0;
+    const incompleteCount = missing.length + invalid.length;
+    const needsAcknowledge = unverified.length > 0;
+
+    let warningHtml = "";
+    if (needsAcknowledge) {
+      const items = unverified.map(function (label) { return esc(label); }).join(", ");
+      warningHtml = (
+        '<div class="verify-banner amber">' +
+        '<span class="banner-icon">' + icon("alert") + "</span>" +
+        "<div><b>Some measurements are not professionally verified.</b>" +
+        "<p style=\"margin:0\">The following values were self-reported or not provided: <b>" + items + "</b> &mdash; " +
+        "if used for a prediction, the reliability of the result may be affected by their accuracy.</p></div>" +
+        "</div>"
+      );
+    }
+
+    return (
+      '<div class="assess-section">' +
+      '<div class="assess-section-head"><div>' +
+      '<span class="field-label" style="font-size:13px">Assessment review</span>' +
+      '</div></div>' +
+      (warningHtml ? warningHtml : "") +
+      '<table class="review-table"><thead><tr>' +
+      "<th>Health feature</th><th>Entered value</th><th>Source</th></tr></thead><tbody>" +
+      rows.join("") +
+      "</tbody></table>" +
+      (needsAcknowledge
+        ? '<div class="ack-box">' +
+          '<span class="field-label">Acknowledgement</span>' +
+          '<div class="ack-row">' +
+          '<input type="checkbox" id="assess-acknowledge"' + (state.acknowledged ? " checked" : "") + " />" +
+          '<label for="assess-acknowledge">I understand that unverified measurements may affect the reliability of this prediction. This application is not a substitute for professional medical assessment or clinical diagnosis.</label>' +
+          "</div></div>"
+        : '<div class="callout mt-2 tiny">' + icon("shield") +
+          " Both blood pressure and cholesterol are recorded as professionally verified. The prediction still comes from an academic prototype, not a clinical diagnostic service.</div>") +
+      '<div class="assess-actions"><div class="row">' +
+      '<button type="button" class="btn ghost" data-action="assessment-prev">' + icon("chevronLeft") + " Previous</button>" +
+      (canPredict ? (
+        '<button type="button" class="btn primary"' + (needsAcknowledge && !state.acknowledged ? " disabled" : "") + ' data-action="assessment-run">' + icon("pulse") + " Run prediction</button>"
+      ) : (
+        '<button type="button" class="btn primary" data-action="assessment-run" disabled>' + icon("pulse") + " Run prediction</button>"
+      )) +
+      (incompleteCount ? (
+        '<span class="incomplete-badge">' + icon("alert") + " " + incompleteCount + " required item(s) incomplete</span>"
+      ) : (
+        '<span class="complete-badge">' + icon("check") + " All required features complete</span>"
+      )) +
+      "</div></div>" +
+      "</div>"
+    );
+  }
+
+  function renderSectionForKey(key) {
+    if (key === "personal") return renderSectionPersonal();
+    if (key === "history") return renderSectionHistory();
+    if (key === "lifestyle") return renderSectionLifestyle();
+    if (key === "blood_pressure") return renderSectionBloodPressure();
+    if (key === "cholesterol") return renderSectionCholesterol();
+    if (key === "measurements") return renderSectionMeasurements();
+    if (key === "stress") return renderSectionStress();
+    if (key === "review") return renderSectionReview();
+    return "";
+  }
+
+  function assessmentNavigationHTML() {
+    const state = assessmentState();
+    const isFirst = state.step === 1;
+    const isLast = state.step === ASSESS_STEPS.length;
+    return (
+      '<div class="assess-actions"><div class="row">' +
+      '<button type="button" class="btn ghost"' + (isFirst ? " disabled" : '') + ' data-action="assessment-prev">' + icon("chevronLeft") + " Previous</button>" +
+      '<button type="button" class="btn primary"' + (isLast ? " disabled" : '') + ' data-action="assessment-next">' + icon("chevronRight") + " Next</button>" +
+      (isLast ? '<span class="complete-badge">' + icon("check") + " Final step &mdash; review</span>" : "") +
+      "</div></div>"
+    );
+  }
+
+  function renderAssessment() {
+    const state = assessmentState();
+    const step = ASSESS_STEPS[state.step - 1];
+    const isReview = step.key === "review";
+    return (
+      '<div class="page assess-page">' +
+      '<div class="page-head"><div><span class="eyebrow assess-eyebrow">Guided patient assessment</span>' +
+      '<h1 class="assess-title mt-1">' + esc(step.title) + "</h1>" +
+      '<p class="assess-sub">' + esc(step.sub) + "</p></div>" +
+      '<div class="page-actions">' +
+      '<button type="button" class="btn ghost" data-action="assessment-reset">Start over</button>' +
+      '<a class="btn ghost" href="#/predict">Return to direct form</a></div></div>' +
+      renderStepper() +
+      '<div class="tiny muted" style="margin:-6px 0 12px">All fields are required for a prediction. You can move between steps freely and return at any time.</div>' +
+      '<div class="assess-form" id="assessForm">' +
+      renderSectionForKey(step.key) +
+      "</div>" +
+      (isReview ? "" : assessmentNavigationHTML()) +
+      '<div class="callout mt-2" style="margin-bottom:6px">' + icon("shield") +
+      " <b>Academic prototype &middot; not a medical device.</b> Predictions are produced by models trained on a synthetic cohort " +
+      "and must not guide clinical care.</div>" +
+      "</div>"
+    );
+  }
+
+  function readDomIntoState(form) {
+    if (!form) return;
+    ASSESS_SCHEMA.forEach(function (item) {
+      if (item.type === "calculated") return;
+      const selector = '[name="assess-' + item.name + '"]' + (item.type === "categorical" ? ":checked" : "");
+      const input = form.querySelector(selector);
+      if (!input) return;
+      const cur = assessmentGet(item.name) || { source: "user-reported", value: null };
+      let value = input.value;
+      if (input.type === "number" && value !== "") value = Number(value);
+      assessmentSet(item.name, { source: cur.source, value: value });
+    });
+    const bpSource = form.querySelector('input[name="assess-source-blood_pressure"]:checked');
+    if (bpSource) {
+      const cur = assessmentGet("blood_pressure") || { source: "unknown", value: null };
+      assessmentSet("blood_pressure", { source: bpSource.value, value: cur.value });
+    }
+    const cholSource = form.querySelector('input[name="assess-source-cholesterol"]:checked');
+    if (cholSource) {
+      const cur = assessmentGet("cholesterol") || { source: "unknown", value: null };
+      assessmentSet("cholesterol", { source: cholSource.value, value: cur.value });
+    }
+    const bpValue = form.querySelector('input[name="assess-value-blood_pressure"]');
+    if (bpValue && bpValue.value !== "") {
+      const cur = assessmentGet("blood_pressure") || { source: "self", value: null };
+      assessmentSet("blood_pressure", { source: cur.source || "self", value: Number(bpValue.value) });
+    }
+    const cholValue = form.querySelector('input[name="assess-value-cholesterol"]');
+    if (cholValue && cholValue.value !== "") {
+      const cur = assessmentGet("cholesterol") || { source: "self", value: null };
+      assessmentSet("cholesterol", { source: cur.source || "self", value: Number(cholValue.value) });
+    }
+    const selections = [];
+    for (let i = 0; i < 3; i++) {
+      const sel = form.querySelector('input[name="assess-stress-' + i + '"]:checked');
+      selections.push(sel ? Number(sel.value) : null);
+    }
+    if (selections.every(function (v) { return v !== null; })) {
+      assessmentSet("stress_selections", selections);
+    }
+    const height = assessmentValueFor("height");
+    const weight = assessmentValueFor("weight");
+    const bmi = calculateBMI(height, weight);
+    if (bmi !== null) assessmentSet("bmi", bmi);
+    const stress = calculateStress(assessmentGet("stress_selections") || []);
+    if (stress !== null) assessmentSet("stress_level", stress);
+  }
+
+  function assessmentReadAndValidate() {
+    const patient = {};
+    const missing = [];
+    const invalid = [];
+
+    ASSESS_SCHEMA.forEach(function (item) {
+      const stored = assessmentGet(item.name);
+      let value = null;
+      let source = stored && stored.source ? stored.source : "user-reported";
+
+      if (item.type === "numeric") {
+        value = stored && stored.value !== undefined ? Number(stored.value) : null;
+        if (value === null || !Number.isFinite(value) || value < item.min || value > item.max) {
+          invalid.push(item.label);
+        } else {
+          patient[item.name] = value;
+        }
+      } else if (item.type === "categorical") {
+        value = stored && stored.value !== undefined ? String(stored.value) : null;
+        if (item.options.indexOf(value) === -1) {
+          invalid.push(item.label);
+        } else {
+          patient[item.name] = value;
+        }
+      } else if (item.type === "source-measured") {
+        if (stored && stored.source === "unknown") {
+          missing.push(item.label);
+        } else if (stored && stored.value !== undefined && stored.value !== "") {
+          value = Number(stored.value);
+          if (!Number.isFinite(value) || value < item.min || value > item.max) {
+            invalid.push(item.label);
+          } else {
+            patient[item.name] = value;
+          }
+        } else {
+          missing.push(item.label);
+        }
+      } else if (item.type === "calculated") {
+        const raw = stored && typeof stored === "object" && !Array.isArray(stored) ? stored.value : stored;
+        value = raw !== undefined && raw !== null && raw !== "" ? Number(raw) : null;
+        if (value === null || !Number.isFinite(value)) {
+          missing.push(item.label);
+        } else {
+          patient[item.name] = value;
+        }
+      }
+    });
+
+    // Height and weight are auxiliary inputs for the BMI calculation only.
+    // The prediction API expects exactly the ten model features.
+    delete patient.height;
+    delete patient.weight;
+
+    return { valid: missing.length === 0 && invalid.length === 0, patient, missing, invalid };
+  }
+
+  async function handleAssessmentRun() {
+    const state = assessmentState();
+    const height = assessmentValueFor("height");
+    const weight = assessmentValueFor("weight");
+    const bmi = calculateBMI(height, weight);
+    if (bmi !== null) assessmentSet("bmi", bmi);
+    const selections = assessmentGet("stress_selections") || [];
+    const stress = calculateStress(selections);
+    if (stress !== null) assessmentSet("stress_level", stress);
+
+    const read = assessmentReadAndValidate();
+    if (!read.valid) {
+      let message = "Please complete all required fields before running a prediction.";
+      if (read.missing.length) message += " Missing: " + read.missing.join(", ") + ".";
+      if (read.invalid.length) message += " Invalid: " + read.invalid.join(", ") + ".";
+      toast(message, "error");
+      return;
+    }
+
+    const bpSource = assessmentSourceFor("blood_pressure");
+    const cholSource = assessmentSourceFor("cholesterol");
+    const needsAcknowledge = (bpSource === "self" || bpSource === "unknown" || cholSource === "self" || cholSource === "unknown");
+    if (needsAcknowledge && !state.acknowledged) {
+      toast("Please acknowledge the verification warning before running the prediction.", "error");
+      const box = $("#assess-acknowledge");
+      if (box) box.focus();
+      return;
+    }
+
+    const key = selectedModelKey();
+    APP.ui.predicting = true;
+    const section = $(".assess-form");
+    if (section) {
+      section.innerHTML =
+        '<div class="card lift"><div class="boot" style="padding:34px 12px">' +
+        '<div class="boot-mark"></div><div><h1 style="font-size:15px">Scoring patient</h1>' +
+        '<p>Applying the verified pipeline for ' + esc(modelName(key)) + "\u2026</p></div></div></div>";
+    }
+    setPredictBusy(true);
+
+    try {
+      const response = await fetch("/api/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model: key, patient: read.patient }),
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) {
+        const message = (payload.error || "The prediction request failed.") +
+          (payload.errors && payload.errors.length ? " " + payload.errors.join(" ") : "") +
+          (payload.warnings && payload.warnings.length ? " " + payload.warnings.join(" ") : "");
+        toast("Prediction failed.", "error");
+        renderRoute();
+        return;
+      }
+      APP.ui.result = payload;
+      APP.ui.lastPatient = read.patient;
+      APP.ui.selectedModel = key;
+      APP.ui.assessmentVerification = { blood_pressure: bpSource, cholesterol: cholSource };
+      const record = {
+        id: "p_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        at: new Date().toISOString(),
+        model: key,
+        modelName: payload.model_name || modelName(key),
+        probability: payload.probability,
+        prediction: payload.prediction,
+        label: payload.label,
+        riskKey: (payload.risk_band && payload.risk_band.key) || "",
+        riskLabel: (payload.risk_band && payload.risk_band.label) || "",
+        patient: read.patient,
+        assessment: true,
+        assessmentStatus: "complete",
+        acknowledged: Boolean(state.acknowledged),
+        units: {
+          age: "years",
+          blood_pressure: "mmHg",
+          cholesterol: "mg/dL",
+          bmi: "kg/m\u00b2",
+          physical_activity: "sessions / week",
+          stress_level: "score (1-10)",
+        },
+        sources: (function () {
+          const out = {};
+          ASSESS_SCHEMA.forEach(function (item) {
+            const stored = assessmentGet(item.name);
+            out[item.name] = stored && stored.source ? stored.source : item.source || "user-reported";
+          });
+          return out;
+        })(),
+        verification: {
+          blood_pressure: bpSource,
+          cholesterol: cholSource,
+        },
+      };
+      addHistory(record);
+      APP.ui.resultRecordId = record.id;
+      // A completed assessment is saved to history; reset the wizard so the
+      // next guided visit starts a fresh assessment. The result stays visible
+      // on the Predict page.
+      APP.ui.assessment = { step: 1, sections: {}, acknowledged: false };
+      navigate("predict");
+    } catch (error) {
+      toast("Prediction service unavailable.", "error");
+      renderRoute();
+    } finally {
+      APP.ui.predicting = false;
+      setPredictBusy(false);
+    }
+  }
+
+  function assessmentVerificationNotice(sections) {
+    if (!sections) return "";
+    const bp = sections.blood_pressure;
+    const chol = sections.cholesterol;
+    const bpSource = typeof bp === "string" ? bp : bp && bp.source;
+    const cholSource = typeof chol === "string" ? chol : chol && chol.source;
+    const bpUnverified = bpSource === "self" || bpSource === "unknown";
+    const cholUnverified = cholSource === "self" || cholSource === "unknown";
+    if (!bpUnverified && !cholUnverified) return "";
+    const parts = [];
+    if (bpUnverified) parts.push("blood pressure");
+    if (cholUnverified) parts.push("cholesterol");
+    const listed = parts.length === 2 ? "blood pressure and cholesterol" : parts[0];
+    const verb = parts.length === 2 ? "were" : "was";
+    const detail = bpUnverified && cholUnverified
+      ? "Your blood pressure and cholesterol measurements were not confirmed through an appropriate healthcare professional, hospital, clinic, or laboratory."
+      : bpUnverified
+        ? "Your blood pressure measurement was not confirmed through an appropriate healthcare professional, hospital, clinic, or laboratory."
+        : "Your cholesterol measurement was not confirmed through an appropriate healthcare professional, hospital, clinic, or laboratory.";
+    return (
+      '<div class="verify-banner red" style="margin-top:10px">' +
+      '<span class="banner-icon">' + icon("alert") + "</span>" +
+      "<div><b>IMPORTANT HEALTH INFORMATION NOTICE</b>" +
+      "<p style=\"margin:6px 0 0 0\">Your prediction was generated using the information you provided. Your " + listed + " " + verb + " not professionally confirmed.</p>" +
+      "<p style=\"margin:6px 0 0 0\">Consequently, the reliability of this result may be affected by the accuracy of the information entered.</p>" +
+      "<p style=\"margin:6px 0 0 0\">" + detail + "</p>" +
+      "<p style=\"margin:6px 0 0 0\">This application is an academic heart disease prediction system and is not a substitute for professional medical assessment, laboratory testing, or clinical diagnosis. For a more reliable health assessment, obtain the necessary measurements from a qualified healthcare professional or appropriate medical facility.</p></div>" +
+      "</div>"
+    );
+  }
+
+  function healthGuidanceHTML(payload, verification) {
+    const positive = Number(payload.prediction) === 1;
+    const bpRaw = verification ? verification.blood_pressure : null;
+    const cholRaw = verification ? verification.cholesterol : null;
+    const bpSource = typeof bpRaw === "string" ? bpRaw : bpRaw && bpRaw.source;
+    const cholSource = typeof cholRaw === "string" ? cholRaw : cholRaw && cholRaw.source;
+    const bpUnverified = bpSource === "self" || bpSource === "unknown";
+    const cholUnverified = cholSource === "self" || cholSource === "unknown";
+
+    const next = [];
+    if (bpUnverified) {
+      next.push("Obtain a blood pressure reading from a hospital, clinic, pharmacy or qualified healthcare professional.");
+    }
+    if (cholUnverified) {
+      next.push("Ask a healthcare professional about a laboratory lipid profile to confirm your cholesterol level.");
+    }
+    next.push("Continue or adopt healthy habits: regular physical activity, a balanced diet, not smoking and managing stress.");
+    next.push("Discuss this result with a qualified healthcare professional, especially if you have other risk factors.");
+    const list = next.map(function (item) { return "<li>" + esc(item) + "</li>"; }).join("");
+
+    const explanation = positive
+      ? "The model estimates a higher probability of heart disease for this profile. This is a statistical estimate, not a diagnosis. Some people with a higher score do not have heart disease, and a lower score does not rule it out."
+      : "The model estimates a lower probability of heart disease for this profile. This does not rule out heart disease, and it does not replace a clinical assessment.";
+
+    return (
+      '<div class="result-section"><h4>What this means</h4>' +
+      '<p class="small muted" style="line-height:1.7">' + explanation + "</p>" +
+      '<ul class="guidance-list">' + list + "</ul>" +
+      '<div class="urgent-notice">' + icon("alert") +
+      "<div><b>Seek urgent medical attention if you have:</b> chest pain or pressure, severe difficulty breathing, fainting, " +
+      "or sudden weakness, numbness, facial droop or difficulty speaking. Do not wait for a machine-learning prediction.</div></div>" +
+      '<p class="tiny muted" style="margin-top:8px">This application is an academic prototype. It is not a medical device and does not provide a clinical diagnosis, medication advice or treatment instructions.</p>' +
+      "</div>"
+    );
   }
 
   /* ======================================================================
@@ -2360,7 +3163,8 @@
       .map(function (record) {
         return (
           "<tr>" +
-          '<td><div class="strong">' + esc(patientSummary(record.patient)) + "</div>" +
+          '<td><div class="strong">' + esc(patientSummary(record.patient)) +
+          (record.assessment ? ' <span class="badge blue">Guided</span>' : "") + "</div>" +
           '<div class="tiny muted">' + esc(record.id) + "</div></td>" +
           "<td>" + esc(record.modelName || modelName(record.model)) + "</td>" +
           '<td class="num">' + probabilityCell(record.probability) + "</td>" +
@@ -2807,6 +3611,31 @@
       prefillAverages();
     } else if (action === "reset-assessment") {
       resetAssessment();
+    } else if (action === "assessment-prev") {
+      const state = assessmentState();
+      if (state.step > 1) {
+        const form = $("#assessForm");
+        if (form) readDomIntoState(form);
+        state.step -= 1;
+        renderRoute();
+      }
+    } else if (action === "assessment-next") {
+      const state = assessmentState();
+      if (state.step < ASSESS_STEPS.length) {
+        const form = $("#assessForm");
+        if (form) readDomIntoState(form);
+        state.step += 1;
+        renderRoute();
+      }
+    } else if (action === "assessment-run") {
+      const form = $("#assessForm");
+      if (form) readDomIntoState(form);
+      handleAssessmentRun();
+    } else if (action === "assessment-reset") {
+      APP.ui.assessment = { step: 1, sections: {}, acknowledged: false };
+      APP.ui.assessmentVerification = null;
+      renderRoute();
+      toast("Assessment cleared. Start again whenever you are ready.");
     } else if (action === "download-result") {
       downloadCurrentResult();
     } else if (action === "export-csv") {
@@ -2876,6 +3705,29 @@
         if (global) global.value = event.target.value;
         window.clearTimeout(bindEvents.historyTimer);
         bindEvents.historyTimer = window.setTimeout(refreshHistoryTable, 140);
+      } else if (event.target.name && String(event.target.name).indexOf("assess-") === 0) {
+        const name = String(event.target.name);
+        if (name.indexOf("assess-stress-") === 0 || name.indexOf("assess-source-") === 0) return;
+        const field = name.replace("assess-", "");
+        const cur = assessmentGet(field) || { source: "user-reported", value: null };
+        let value = event.target.value;
+        if (event.target.type === "number" && value !== "") value = Number(value);
+        assessmentSet(field, { source: cur.source, value: value });
+        if (event.target.type === "number") {
+          const key = field.replace("value-", "");
+          const item = ASSESS_SCHEMA.find(function (entry) { return entry.name === key; });
+          if (item) validateAssessmentNumeric(event.target, item);
+        }
+        if (field === "height" || field === "weight") {
+          const bmi = calculateBMI(assessmentValueFor("height"), assessmentValueFor("weight"));
+          if (bmi !== null) {
+            assessmentSet("bmi", bmi);
+            const valueEl = $(".bmi-result-value");
+            const bandEl = $(".bmi-result-band");
+            if (valueEl) valueEl.textContent = bmi.toFixed(1);
+            if (bandEl) bandEl.textContent = bmiBand(bmi);
+          }
+        }
       }
     });
 
@@ -2888,6 +3740,43 @@
         if (APP.ui.result && APP.ui.result.model_name !== modelName(event.target.value)) {
           toast("Model changed. Run the prediction again to score with this classifier.");
         }
+      } else if (event.target.name && String(event.target.name).indexOf("assess-source-") === 0) {
+        const field = String(event.target.name).replace("assess-source-", "");
+        const cur = assessmentGet(field) || { source: "unknown", value: null };
+        assessmentSet(field, { source: event.target.value, value: cur.value });
+        renderRoute();
+      } else if (event.target.name && String(event.target.name).indexOf("assess-stress-") === 0) {
+        const index = Number(String(event.target.name).replace("assess-stress-", ""));
+        const selections = assessmentGet("stress_selections") || [];
+        selections[index] = Number(event.target.value);
+        assessmentSet("stress_selections", selections);
+        const stress = calculateStress(selections);
+        if (stress !== null) assessmentSet("stress_level", stress);
+        const question = event.target.closest(".stress-q");
+        if (question) {
+          $$(".stress-btn", question).forEach(function (btn) { btn.classList.remove("selected"); });
+          const chosen = event.target.closest(".stress-btn");
+          if (chosen) chosen.classList.add("selected");
+        }
+        const help = $(".stress-help");
+        if (help) {
+          help.innerHTML = "Stress level: " + (stress !== null ? stress : "&ndash;") + " / 10 &middot; " +
+            (stress !== null ? "Questionnaire-derived self-assessment" : "Not yet answered") + ".";
+        }
+      } else if (event.target.id === "assess-acknowledge") {
+        assessmentState().acknowledged = event.target.checked;
+        const runButton = $('[data-action="assessment-run"]');
+        if (runButton) runButton.disabled = !event.target.checked;
+      } else if (event.target.name && String(event.target.name).indexOf("assess-value-") === 0) {
+        const field = String(event.target.name).replace("assess-value-", "");
+        const cur = assessmentGet(field) || { source: "self", value: null };
+        assessmentSet(field, { source: cur.source || "self", value: Number(event.target.value) });
+      } else if (event.target.name && String(event.target.name).indexOf("assess-") === 0) {
+        const field = String(event.target.name).replace("assess-", "");
+        const cur = assessmentGet(field) || { source: "user-reported", value: null };
+        let value = event.target.value;
+        if (event.target.type === "number" && value !== "") value = Number(value);
+        assessmentSet(field, { source: cur.source, value: value });
       }
     });
 

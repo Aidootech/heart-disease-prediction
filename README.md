@@ -76,7 +76,7 @@ The signed-in shell contains exactly six navigation items:
 | Section | Contents |
 | --- | --- |
 | **Dashboard** | Image slideshow, cohort KPIs, heart overview, average vitals, cross-validated F1 by model, selected model, recent predictions, target distribution |
-| **Predict** | Ten-field patient form, model picker, serverless scoring, probability meter, drivers, clinical indicators, cross-model comparison, result download, and an entry point to the guided assessment |
+| **Predict** | Ten-field patient form, model picker, serverless scoring, probability meter, drivers, clinical indicators, cross-model comparison, result download, and a guided-assessment dialog |
 | **Models** | Model KPIs, comparison table, ROC curves, confusion matrix, classification report, algorithm cards, training timeline and run record |
 | **Dataset** | Record preview, target distribution, disease rate by sex, numeric summaries, IQR bars, correlation heatmap, data-quality notes |
 | **History** | Per-user records with search, risk filter, count badge, CSV/JSON export, row download and deletion |
@@ -87,12 +87,13 @@ The signed-in shell contains exactly six navigation items:
 ## Guided patient health assessment
 
 The Predict page keeps the direct ten-field form and adds a **Guided assessment**
-entry point (`#/assessment`). The guided path walks a patient through the same
-ten model features in eight steps, records how key measurements were obtained,
-and reuses the existing prediction API without changing the model, feature
-order, preprocessing or decision rule.
+button that opens a centered dialog over the page. The dialog walks a patient
+through the same ten model features in eight stages, records how key
+measurements were obtained, and reuses the existing prediction API without
+changing the model, feature order, preprocessing or decision rule. The
+`#/assessment` route opens the same dialog with the Predict page behind it.
 
-### Assessment steps
+### Assessment stages
 
 1. Personal information — age and sex.
 2. Medical & family history — diabetes and family history of heart disease.
@@ -104,9 +105,11 @@ order, preprocessing or decision rule.
 8. Assessment review — every feature, its value, its source, and a warning /
    acknowledgement step.
 
-Progress is shown in a stepper. Previous/Next navigation preserves entered
-values, and the final review marks any incomplete requirement before prediction
-is allowed.
+A stage loader at the top of the dialog shows **Stage N of 8**, the stage name,
+a percentage, a progress bar and eight stage dots. Previous/Next navigation
+preserves entered values, and the final review marks any incomplete requirement
+before prediction is allowed. A scoring loader is shown while the model is
+running. The dialog can be closed with the **X**, the backdrop or `Escape`.
 
 ### Blood pressure and cholesterol sources
 
@@ -177,12 +180,13 @@ comparison, and adds:
 
 ### Persistence
 
-Assessment answers live in memory for the current browser session only.
-Refreshing the page resets the assessment, consistent with the existing
-client-side design. A completed prediction is saved to the same per-user
-history store as direct-form predictions, with the measurement sources,
-verification statuses, units and acknowledgement flag attached. No new database
-or server-side patient store is introduced.
+Assessment answers live in memory while the page is open. Closing the dialog
+keeps the current stage for the session; refreshing the page resets the
+assessment, consistent with the existing client-side design. A completed
+prediction is saved to the same per-user history store as direct-form
+predictions, with the measurement sources, verification statuses, units and
+acknowledgement flag attached. No new database or server-side patient store is
+introduced.
 
 ---
 

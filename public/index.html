@@ -196,6 +196,32 @@
     </div>
   </div>
 
+  <!-- ======================================================================
+       Guided assessment dialog
+       ====================================================================== -->
+  <div class="modal" id="assessmentModal" hidden>
+    <div class="modal-backdrop" data-action="assessment-close"></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="assessmentTitle">
+      <div class="modal-head">
+        <div class="modal-head-left">
+          <span class="modal-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M9 4.5h6a2 2 0 0 1 2 2V19a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 19V6.5a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.7"/><path d="M10 4.5V3.8h4v.7M9.5 9h5M9.5 12.5h5M9.5 16h3.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+          </span>
+          <div>
+            <h2 class="modal-title" id="assessmentTitle">Guided assessment</h2>
+            <p class="modal-sub" id="assessmentSubtitle">Complete the patient health assessment</p>
+          </div>
+        </div>
+        <button type="button" class="icon-button modal-close" data-action="assessment-close" aria-label="Close guided assessment">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="modal-progress" id="assessmentProgress"></div>
+      <div class="modal-body" id="assessmentBody" aria-live="polite"></div>
+      <div class="modal-foot" id="assessmentFoot"></div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" hidden></div>
 
   <script src="assets/app.js" defer></script>

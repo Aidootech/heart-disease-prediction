@@ -98,6 +98,8 @@
         step: 1,
         sections: {},
         acknowledged: false,
+        open: false,
+        busy: false,
       },
       assessmentVerification: null,
     },
@@ -730,6 +732,7 @@
   function renderRoute() {
     const route = parseRoute();
     APP.route = route;
+    if (APP.ui.assessment.open && route !== "assessment") closeAssessment(false);
     stopSlideshow();
     closeDrawer();
     closeNotifications();
@@ -742,16 +745,20 @@
       else item.removeAttribute("aria-current");
     });
 
-    const title = ROUTES[route];
+    const title = route === "assessment" ? "Predict" : ROUTES[route];
     const topTitle = $("#topbarTitle");
     if (topTitle) topTitle.textContent = title;
     document.title = title + " \u00b7 CardioCare";
 
     let html = "";
+    let openAssessmentAfter = false;
     try {
       if (route === "dashboard") html = renderDashboard();
       else if (route === "predict") html = renderPredict();
-      else if (route === "assessment") html = renderAssessment();
+      else if (route === "assessment") {
+        html = renderPredict();
+        openAssessmentAfter = true;
+      }
       else if (route === "models") html = renderModels();
       else if (route === "dataset") html = renderDataset();
       else if (route === "history") html = renderHistory();
@@ -769,12 +776,7 @@
     if (view) view.innerHTML = html;
     window.scrollTo({ top: 0, behavior: "auto" });
 
-    if (route === "assessment") {
-      const currentStep = $(".stepper-item.current");
-      if (currentStep && currentStep.scrollIntoView) {
-        currentStep.scrollIntoView({ behavior: "auto", block: "nearest", inline: "center" });
-      }
-    }
+    if (openAssessmentAfter) openAssessment();
 
     if (route === "dashboard") startSlideshow();
     refreshChromeCounts();
@@ -1386,7 +1388,7 @@
       "<p>Score one patient with the selected verified classifier. All values follow the published feature schema.</p></div>" +
       '<div class="page-actions"><span class="pill">' + icon("shield") + " P &ge; 0.50 decision rule</span>" +
       '<a class="btn ghost" href="#/models">View models</a>' +
-      '<a class="btn primary sm" href="#/assessment">' + icon("user") + " Guided assessment</a></div></div>" +
+      '<button type="button" class="btn primary sm" data-action="assessment-open">' + icon("user") + " Guided assessment</button></div></div>" +
 
       '<div class="predict-grid">' +
       '<div class="stack">' +
@@ -1994,26 +1996,6 @@
     );
   }
 
-  function renderStepper() {
-    const state = assessmentState();
-    const current = state.step;
-    return (
-      '<div class="stepper">' +
-      ASSESS_STEPS.map(function (step, index) {
-        const done = index + 1 < current;
-        const cur = index + 1 === current;
-        return (
-          '<div class="stepper-item' + (done ? " done" : "") + (cur ? " current" : "") + '">' +
-          '<div class="stepper-line"></div>' +
-          '<span class="stepper-badge">' + String(index + 1) + "</span>" +
-          '<span class="stepper-label">' + esc(step.title) + "</span>" +
-          "</div>"
-        );
-      }).join("") +
-      "</div>"
-    );
-  }
-
   function renderSectionForField(index, value) {
     return fieldInputHTML(ASSESS_SCHEMA[index], value);
   }
@@ -2021,27 +2003,30 @@
   function renderSectionPersonal() {
     return (
       '<div class="assess-section">' +
+      '<div class="assess-grid">' +
       renderSectionForField(0, assessmentValueFor("age")) +
       renderSectionForField(1, assessmentValueFor("sex")) +
-      "</div>"
+      "</div></div>"
     );
   }
 
   function renderSectionHistory() {
     return (
       '<div class="assess-section">' +
+      '<div class="assess-grid">' +
       renderSectionForField(2, assessmentValueFor("diabetes")) +
       renderSectionForField(3, assessmentValueFor("family_history")) +
-      "</div>"
+      "</div></div>"
     );
   }
 
   function renderSectionLifestyle() {
     return (
       '<div class="assess-section">' +
+      '<div class="assess-grid">' +
       renderSectionForField(4, assessmentValueFor("smoker")) +
       renderSectionForField(5, assessmentValueFor("physical_activity")) +
-      "</div>"
+      "</div></div>"
     );
   }
 
@@ -2087,8 +2072,10 @@
     if (bmi !== null) assessmentSet("bmi", bmi);
     return (
       '<div class="assess-section">' +
+      '<div class="assess-grid">' +
       renderSectionForField(8, height) +
       renderSectionForField(9, weight) +
+      "</div>" +
       '<div class="bmi-calc">' +
       '<div class="bmi-result">' +
       '<div class="bmi-result-label">Calculated BMI</div>' +
@@ -2136,8 +2123,7 @@
     );
   }
 
-  function renderSectionReview() {
-    const state = assessmentState();
+  function collectAssessmentReview() {
     const rows = [];
     const missing = [];
     const invalid = [];
@@ -2167,22 +2153,33 @@
       if ((item.name === "blood_pressure" || item.name === "cholesterol") && (src === "self" || src === "unknown")) {
         unverified.push(item.label);
       }
-      rows.push(
-        "<tr>" +
-        '<td class="review-k">' + esc(item.label) + "</td>" +
-        '<td class="review-v">' + display + "</td>" +
-        '<td class="review-source"><span class="source-badge ' + sourceBadgeClass(src) + '">' + esc(sourceLabel(src)) + "</span></td>" +
-        "</tr>"
-      );
+      rows.push({
+        label: item.label,
+        display: display,
+        source: src,
+        valid: valid,
+        present: present,
+      });
     });
 
-    const canPredict = missing.length === 0 && invalid.length === 0;
-    const incompleteCount = missing.length + invalid.length;
-    const needsAcknowledge = unverified.length > 0;
+    return {
+      rows: rows,
+      missing: missing,
+      invalid: invalid,
+      unverified: unverified,
+      canPredict: missing.length === 0 && invalid.length === 0,
+      incompleteCount: missing.length + invalid.length,
+      needsAcknowledge: unverified.length > 0,
+    };
+  }
+
+  function renderSectionReview() {
+    const state = assessmentState();
+    const review = collectAssessmentReview();
 
     let warningHtml = "";
-    if (needsAcknowledge) {
-      const items = unverified.map(function (label) { return esc(label); }).join(", ");
+    if (review.needsAcknowledge) {
+      const items = review.unverified.map(function (label) { return esc(label); }).join(", ");
       warningHtml = (
         '<div class="verify-banner amber">' +
         '<span class="banner-icon">' + icon("alert") + "</span>" +
@@ -2193,17 +2190,28 @@
       );
     }
 
+    const rows = review.rows.map(function (row) {
+      return (
+        "<tr>" +
+        '<td class="review-k">' + esc(row.label) + "</td>" +
+        '<td class="review-v">' + row.display + "</td>" +
+        '<td class="review-source"><span class="source-badge ' + sourceBadgeClass(row.source) + '">' + esc(sourceLabel(row.source)) + "</span></td>" +
+        "</tr>"
+      );
+    }).join("");
+
     return (
       '<div class="assess-section">' +
       '<div class="assess-section-head"><div>' +
       '<span class="field-label" style="font-size:13px">Assessment review</span>' +
-      '</div></div>' +
+      '<div class="assess-section-note">Check every value and its source before running the prediction.</div>' +
+      "</div></div>" +
       (warningHtml ? warningHtml : "") +
-      '<table class="review-table"><thead><tr>' +
+      '<div class="review-wrap"><table class="review-table"><thead><tr>' +
       "<th>Health feature</th><th>Entered value</th><th>Source</th></tr></thead><tbody>" +
-      rows.join("") +
-      "</tbody></table>" +
-      (needsAcknowledge
+      rows +
+      "</tbody></table></div>" +
+      (review.needsAcknowledge
         ? '<div class="ack-box">' +
           '<span class="field-label">Acknowledgement</span>' +
           '<div class="ack-row">' +
@@ -2212,19 +2220,6 @@
           "</div></div>"
         : '<div class="callout mt-2 tiny">' + icon("shield") +
           " Both blood pressure and cholesterol are recorded as professionally verified. The prediction still comes from an academic prototype, not a clinical diagnostic service.</div>") +
-      '<div class="assess-actions"><div class="row">' +
-      '<button type="button" class="btn ghost" data-action="assessment-prev">' + icon("chevronLeft") + " Previous</button>" +
-      (canPredict ? (
-        '<button type="button" class="btn primary"' + (needsAcknowledge && !state.acknowledged ? " disabled" : "") + ' data-action="assessment-run">' + icon("pulse") + " Run prediction</button>"
-      ) : (
-        '<button type="button" class="btn primary" data-action="assessment-run" disabled>' + icon("pulse") + " Run prediction</button>"
-      )) +
-      (incompleteCount ? (
-        '<span class="incomplete-badge">' + icon("alert") + " " + incompleteCount + " required item(s) incomplete</span>"
-      ) : (
-        '<span class="complete-badge">' + icon("check") + " All required features complete</span>"
-      )) +
-      "</div></div>" +
       "</div>"
     );
   }
@@ -2241,42 +2236,128 @@
     return "";
   }
 
-  function assessmentNavigationHTML() {
+  function assessmentStageHTML() {
     const state = assessmentState();
-    const isFirst = state.step === 1;
-    const isLast = state.step === ASSESS_STEPS.length;
+    const step = ASSESS_STEPS[state.step - 1];
+    const pct = Math.round((state.step / ASSESS_STEPS.length) * 100);
+    const dots = ASSESS_STEPS.map(function (item, index) {
+      const done = index + 1 < state.step;
+      const current = index + 1 === state.step;
+      return '<span class="assess-dot' + (done ? " done" : "") + (current ? " current" : "") +
+        '" title="' + esc(item.title) + '"></span>';
+    }).join("");
     return (
-      '<div class="assess-actions"><div class="row">' +
-      '<button type="button" class="btn ghost"' + (isFirst ? " disabled" : '') + ' data-action="assessment-prev">' + icon("chevronLeft") + " Previous</button>" +
-      '<button type="button" class="btn primary"' + (isLast ? " disabled" : '') + ' data-action="assessment-next">' + icon("chevronRight") + " Next</button>" +
-      (isLast ? '<span class="complete-badge">' + icon("check") + " Final step &mdash; review</span>" : "") +
-      "</div></div>"
+      '<div class="assess-stage-row">' +
+      '<div class="assess-stage-meta"><b>Stage ' + state.step + " of " + ASSESS_STEPS.length + "</b>" +
+      "<span>" + esc(step.title) + "</span></div>" +
+      '<span class="assess-stage-pct">' + pct + "%</span>" +
+      "</div>" +
+      '<div class="assess-progress" role="progressbar" aria-valuemin="1" aria-valuemax="' +
+      ASSESS_STEPS.length + '" aria-valuenow="' + state.step +
+      '" aria-label="Assessment progress"><span style="width:' + pct + '%"></span></div>' +
+      '<div class="assess-dots">' + dots + "</div>"
     );
   }
 
-  function renderAssessment() {
+  function assessmentFooterHTML() {
     const state = assessmentState();
     const step = ASSESS_STEPS[state.step - 1];
+    const isFirst = state.step === 1;
     const isReview = step.key === "review";
+    let right = "";
+    let hint = "";
+    if (isReview) {
+      const review = collectAssessmentReview();
+      if (review.needsAcknowledge && !state.acknowledged) {
+        hint = '<span class="tiny muted">Acknowledge the warning to enable prediction.</span>';
+      }
+      right =
+        '<button type="button" class="btn ghost" data-action="assessment-prev"' +
+        (state.busy ? " disabled" : "") + ">" + icon("chevronLeft") + " Previous</button>" +
+        (review.canPredict
+          ? '<button type="button" class="btn primary"' +
+            (state.busy || (review.needsAcknowledge && !state.acknowledged) ? " disabled" : "") +
+            ' data-action="assessment-run">' + icon("pulse") + " Run prediction</button>"
+          : '<button type="button" class="btn primary" data-action="assessment-run" disabled>' +
+            icon("pulse") + " Run prediction</button>") +
+        (review.incompleteCount
+          ? '<span class="incomplete-badge">' + icon("alert") + " " + review.incompleteCount + " incomplete</span>"
+          : '<span class="complete-badge">' + icon("check") + " All required features complete</span>");
+    } else {
+      right =
+        '<button type="button" class="btn ghost" data-action="assessment-prev"' +
+        (isFirst ? " disabled" : "") + ">" + icon("chevronLeft") + " Previous</button>" +
+        '<button type="button" class="btn primary" data-action="assessment-next">Next' +
+        icon("chevronRight") + "</button>";
+    }
     return (
-      '<div class="page assess-page">' +
-      '<div class="page-head"><div><span class="eyebrow assess-eyebrow">Guided patient assessment</span>' +
-      '<h1 class="assess-title mt-1">' + esc(step.title) + "</h1>" +
-      '<p class="assess-sub">' + esc(step.sub) + "</p></div>" +
-      '<div class="page-actions">' +
+      '<div class="modal-foot-left">' +
       '<button type="button" class="btn ghost" data-action="assessment-reset">Start over</button>' +
-      '<a class="btn ghost" href="#/predict">Return to direct form</a></div></div>' +
-      renderStepper() +
-      '<div class="tiny muted" style="margin:-6px 0 12px">All fields are required for a prediction. You can move between steps freely and return at any time.</div>' +
-      '<div class="assess-form" id="assessForm">' +
-      renderSectionForKey(step.key) +
+      hint +
       "</div>" +
-      (isReview ? "" : assessmentNavigationHTML()) +
-      '<div class="callout mt-2" style="margin-bottom:6px">' + icon("shield") +
-      " <b>Academic prototype &middot; not a medical device.</b> Predictions are produced by models trained on a synthetic cohort " +
-      "and must not guide clinical care.</div>" +
-      "</div>"
+      '<div class="modal-foot-right">' + right + "</div>"
     );
+  }
+
+  function renderAssessmentModal() {
+    const state = assessmentState();
+    const step = ASSESS_STEPS[state.step - 1];
+    const title = $("#assessmentTitle");
+    const subtitle = $("#assessmentSubtitle");
+    if (title) title.textContent = step.title;
+    if (subtitle) subtitle.textContent = step.sub;
+    const progress = $("#assessmentProgress");
+    if (progress) progress.innerHTML = assessmentStageHTML();
+    const body = $("#assessmentBody");
+    if (body) {
+      body.innerHTML = renderSectionForKey(step.key);
+      body.scrollTop = 0;
+    }
+    const foot = $("#assessmentFoot");
+    if (foot) foot.innerHTML = assessmentFooterHTML();
+  }
+
+  function openAssessment() {
+    const modal = $("#assessmentModal");
+    if (!modal) return;
+    APP.ui.assessment.open = true;
+    APP.ui.assessment.busy = false;
+    modal.hidden = false;
+    document.body.classList.add("modal-open");
+    renderAssessmentModal();
+    const focusTarget = $("#assessmentBody input, #assessmentBody select, #assessmentBody textarea, #assessmentBody button, .modal-close");
+    if (focusTarget && focusTarget.focus) focusTarget.focus();
+  }
+
+  function closeAssessment(goPredict) {
+    const modal = $("#assessmentModal");
+    if (!modal) return;
+    modal.hidden = true;
+    APP.ui.assessment.open = false;
+    document.body.classList.remove("modal-open");
+    if (goPredict && window.location.hash === "#/assessment") {
+      navigate("predict");
+    }
+  }
+
+  function showAssessmentLoader() {
+    const body = $("#assessmentBody");
+    if (body) {
+      body.innerHTML =
+        '<div class="assess-loader">' +
+        '<span class="assess-spinner" aria-hidden="true"></span>' +
+        "<div><b>Scoring patient&hellip;</b>" +
+        "<p>Applying the verified pipeline for " + esc(modelName(selectedModelKey())) +
+        ". This can take a moment.</p></div></div>";
+      body.scrollTop = 0;
+    }
+    const foot = $("#assessmentFoot");
+    if (foot) {
+      foot.innerHTML =
+        '<div class="modal-foot-left"><span class="pill">' + icon("pulse") +
+        " Final stage &middot; scoring</span></div>" +
+        '<div class="modal-foot-right"><button type="button" class="btn primary" disabled>Scoring&hellip;</button></div>';
+    }
   }
 
   function readDomIntoState(form) {
@@ -2414,14 +2495,8 @@
 
     const key = selectedModelKey();
     APP.ui.predicting = true;
-    const section = $(".assess-form");
-    if (section) {
-      section.innerHTML =
-        '<div class="card lift"><div class="boot" style="padding:34px 12px">' +
-        '<div class="boot-mark"></div><div><h1 style="font-size:15px">Scoring patient</h1>' +
-        '<p>Applying the verified pipeline for ' + esc(modelName(key)) + "\u2026</p></div></div></div>";
-    }
-    setPredictBusy(true);
+    state.busy = true;
+    showAssessmentLoader();
 
     try {
       const response = await fetch("/api/predict", {
@@ -2434,8 +2509,9 @@
         const message = (payload.error || "The prediction request failed.") +
           (payload.errors && payload.errors.length ? " " + payload.errors.join(" ") : "") +
           (payload.warnings && payload.warnings.length ? " " + payload.warnings.join(" ") : "");
-        toast("Prediction failed.", "error");
-        renderRoute();
+        state.busy = false;
+        renderAssessmentModal();
+        toast("Prediction failed. " + message, "error");
         return;
       }
       APP.ui.result = payload;
@@ -2479,17 +2555,17 @@
       };
       addHistory(record);
       APP.ui.resultRecordId = record.id;
-      // A completed assessment is saved to history; reset the wizard so the
-      // next guided visit starts a fresh assessment. The result stays visible
-      // on the Predict page.
-      APP.ui.assessment = { step: 1, sections: {}, acknowledged: false };
+      // A completed assessment is saved to history; reset the wizard and close
+      // the dialog. The result stays visible on the Predict page.
+      APP.ui.assessment = { step: 1, sections: {}, acknowledged: false, open: false, busy: false };
+      closeAssessment(false);
       navigate("predict");
     } catch (error) {
+      state.busy = false;
+      renderAssessmentModal();
       toast("Prediction service unavailable.", "error");
-      renderRoute();
     } finally {
       APP.ui.predicting = false;
-      setPredictBusy(false);
     }
   }
 
@@ -3611,30 +3687,36 @@
       prefillAverages();
     } else if (action === "reset-assessment") {
       resetAssessment();
+    } else if (action === "assessment-open") {
+      openAssessment();
+    } else if (action === "assessment-close") {
+      closeAssessment(true);
     } else if (action === "assessment-prev") {
       const state = assessmentState();
-      if (state.step > 1) {
-        const form = $("#assessForm");
-        if (form) readDomIntoState(form);
+      if (state.step > 1 && !state.busy) {
+        const body = $("#assessmentBody");
+        if (body) readDomIntoState(body);
         state.step -= 1;
-        renderRoute();
+        renderAssessmentModal();
       }
     } else if (action === "assessment-next") {
       const state = assessmentState();
-      if (state.step < ASSESS_STEPS.length) {
-        const form = $("#assessForm");
-        if (form) readDomIntoState(form);
+      if (state.step < ASSESS_STEPS.length && !state.busy) {
+        const body = $("#assessmentBody");
+        if (body) readDomIntoState(body);
         state.step += 1;
-        renderRoute();
+        renderAssessmentModal();
       }
     } else if (action === "assessment-run") {
-      const form = $("#assessForm");
-      if (form) readDomIntoState(form);
+      const body = $("#assessmentBody");
+      if (body) readDomIntoState(body);
       handleAssessmentRun();
     } else if (action === "assessment-reset") {
-      APP.ui.assessment = { step: 1, sections: {}, acknowledged: false };
+      const wasOpen = Boolean(APP.ui.assessment.open);
+      APP.ui.assessment = { step: 1, sections: {}, acknowledged: false, open: wasOpen, busy: false };
       APP.ui.assessmentVerification = null;
-      renderRoute();
+      if (wasOpen) renderAssessmentModal();
+      else renderRoute();
       toast("Assessment cleared. Start again whenever you are ready.");
     } else if (action === "download-result") {
       downloadCurrentResult();
@@ -3744,7 +3826,8 @@
         const field = String(event.target.name).replace("assess-source-", "");
         const cur = assessmentGet(field) || { source: "unknown", value: null };
         assessmentSet(field, { source: event.target.value, value: cur.value });
-        renderRoute();
+        if (APP.ui.assessment.open) renderAssessmentModal();
+        else renderRoute();
       } else if (event.target.name && String(event.target.name).indexOf("assess-stress-") === 0) {
         const index = Number(String(event.target.name).replace("assess-stress-", ""));
         const selections = assessmentGet("stress_selections") || [];
@@ -3766,7 +3849,8 @@
       } else if (event.target.id === "assess-acknowledge") {
         assessmentState().acknowledged = event.target.checked;
         const runButton = $('[data-action="assessment-run"]');
-        if (runButton) runButton.disabled = !event.target.checked;
+        const review = collectAssessmentReview();
+        if (runButton) runButton.disabled = !event.target.checked || !review.canPredict;
       } else if (event.target.name && String(event.target.name).indexOf("assess-value-") === 0) {
         const field = String(event.target.name).replace("assess-value-", "");
         const cur = assessmentGet(field) || { source: "self", value: null };
@@ -3783,6 +3867,24 @@
     document.addEventListener("keydown", function (event) {
       const tag = document.activeElement ? document.activeElement.tagName : "";
       const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+      if (event.key === "Tab" && APP.ui.assessment.open) {
+        const card = $(".modal-card");
+        if (card) {
+          const focusables = $$("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])", card)
+            .filter(function (el) { return !el.disabled && el.offsetParent !== null; });
+          if (focusables.length) {
+            const first = focusables[0];
+            const last = focusables[focusables.length - 1];
+            if (event.shiftKey && document.activeElement === first) {
+              event.preventDefault();
+              last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+              event.preventDefault();
+              first.focus();
+            }
+          }
+        }
+      }
       if (event.key === "/" && !typing) {
         const input = $("#searchInput");
         if (input && input.offsetParent !== null) {
@@ -3792,6 +3894,7 @@
         }
       }
       if (event.key === "Escape") {
+        if (APP.ui.assessment.open) closeAssessment(true);
         closeNotifications();
         closeDrawer();
       }

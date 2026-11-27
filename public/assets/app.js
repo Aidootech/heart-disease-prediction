@@ -101,6 +101,7 @@
         open: false,
         busy: false,
         stageError: "",
+        heightUnit: "cm",
       },
       assessmentVerification: null,
     },
@@ -1912,34 +1913,81 @@
     return Number.isFinite(value) && value >= BMI_MIN && value <= BMI_MAX;
   }
 
-  function bmiOutsideMessage(bmi) {
+  function bmiOutsideMessage(bmi, unit) {
     const value = Number(bmi).toFixed(2);
+    const verification = unit === "ftin"
+      ? "Verify the height in feet and inches and the weight in kilograms."
+      : "Verify that height is in centimetres and weight is in kilograms.";
     return "The calculated BMI is " + value + " kg/m\u00b2. The model supports BMI between " +
-      BMI_MIN + " and " + BMI_MAX + " kg/m\u00b2. Verify that height is in centimetres and weight is in kilograms. " +
+      BMI_MIN + " and " + BMI_MAX + " kg/m\u00b2. " + verification + " " +
       "If the measurements are correct, the current prediction model cannot reliably process this BMI.";
   }
 
-  function bmiHintState(height, weight, bmi) {
+  function bmiHintState(height, weight, bmi, unit) {
+    const isFtIn = unit === "ftin";
     const h = Number(height);
     const w = Number(weight);
     const hasBoth = height !== null && height !== "" && weight !== null && weight !== "" &&
       Number.isFinite(h) && Number.isFinite(w) && h > 0 && w > 0;
     if (!hasBoth) {
-      return { tone: "muted", text: "Enter height in centimetres and weight in kilograms to calculate BMI." };
+      return {
+        tone: "muted",
+        text: isFtIn
+          ? "Enter height in feet and inches and weight in kilograms to calculate BMI."
+          : "Enter height in centimetres and weight in kilograms to calculate BMI.",
+      };
     }
     if (h < 50 || h > 250 || w < 20 || w > 250) {
-      return { tone: "error", text: "Height must be between 50 and 250 cm and weight between 20 and 250 kg. Verify the measurements." };
+      return {
+        tone: "error",
+        text: isFtIn
+          ? "Height must be between 50 and 250 cm (about 1 ft 8 in to 8 ft 2 in), and weight between 20 and 250 kg. Verify the measurements."
+          : "Height must be between 50 and 250 cm and weight between 20 and 250 kg. Verify the measurements.",
+      };
     }
     if (bmi === null) {
       return { tone: "error", text: "Height and weight could not be used to calculate BMI. Verify the measurements." };
     }
     if (!bmiIsSupported(bmi)) {
-      return { tone: "error", text: bmiOutsideMessage(bmi) };
+      return { tone: "error", text: bmiOutsideMessage(bmi, unit) };
     }
     if (h < 120 || h > 220 || w < 30 || w > 200) {
-      return { tone: "warn", text: "This measurement combination is unusual for the adult cohort. Verify that height is in cm and weight is in kg." };
+      return {
+        tone: "warn",
+        text: isFtIn
+          ? "This measurement combination is unusual for the adult cohort. Verify the height in feet/inches and the weight in kilograms."
+          : "This measurement combination is unusual for the adult cohort. Verify that height is in cm and weight is in kg.",
+      };
     }
     return { tone: "muted", text: "BMI = weight (kg) \u00f7 [height (m)]\u00b2. Labelled as system-calculated." };
+  }
+
+  function ftInToCm(feet, inches) {
+    const f = Number(feet);
+    const i = Number(inches);
+    if (!Number.isFinite(f) || !Number.isFinite(i)) return null;
+    if (f < 0 || i < 0 || i > 11) return null;
+    return Math.round((f * 30.48 + i * 2.54) * 100) / 100;
+  }
+
+  function cmToFtIn(cm) {
+    const totalInches = Number(cm) / 2.54;
+    if (!Number.isFinite(totalInches) || totalInches <= 0) return null;
+    const feet = Math.floor(totalInches / 12);
+    const inches = Math.round((totalInches - feet * 12) * 100) / 100;
+    return { feet: feet, inches: inches };
+  }
+
+  function formatCmValue(cm) {
+    const value = Number(cm);
+    if (!Number.isFinite(value)) return "";
+    return value.toFixed(2).replace(/\.?0+$/, "");
+  }
+
+  function formatHeightFtIn(cm) {
+    const parts = cmToFtIn(cm);
+    if (!parts) return "";
+    return parts.feet + " ft " + parts.inches + " in";
   }
 
   function syncAssessmentBmi() {
@@ -2125,23 +2173,135 @@
     );
   }
 
+  function heightUnitSwitchHTML(unit) {
+    return (
+      '<div class="height-unit-row">' +
+      '<span class="height-unit-label">Height unit</span>' +
+      '<div class="unit-switch" role="group" aria-label="Height unit">' +
+      '<button type="button" class="unit-btn' + (unit === "cm" ? " active" : "") +
+      '" data-action="height-unit" data-unit="cm" aria-pressed="' + (unit === "cm") + '">Centimetres (cm)</button>' +
+      '<button type="button" class="unit-btn' + (unit === "ftin" ? " active" : "") +
+      '" data-action="height-unit" data-unit="ftin" aria-pressed="' + (unit === "ftin") + '">Feet &amp; inches (ft/in)</button>' +
+      "</div></div>"
+    );
+  }
+
+  function heightFieldCmHTML(value) {
+    return (
+      '<div class="field" data-field="assess-height">' +
+      '<label class="field-label" for="assess-height">Height<span class="field-unit">cm</span></label>' +
+      '<input type="number" id="assess-height" name="assess-height" min="50" max="250" step="0.1" ' +
+      'value="' + (value !== null && value !== undefined ? esc(value) : "") + '" inputmode="decimal" />' +
+      '<div class="field-hint">Enter height in centimetres (50&ndash;250 cm). Example: 170 cm.</div>' +
+      '<div class="field-error"></div></div>'
+    );
+  }
+
+  function heightFieldFtInHTML(cm) {
+    const parts = cmToFtIn(cm) || { feet: "", inches: "" };
+    return (
+      '<div class="field" data-field="assess-height-ft">' +
+      '<label class="field-label" for="assess-height-ft">Height (feet)<span class="field-unit">ft</span></label>' +
+      '<input type="number" id="assess-height-ft" name="assess-height-ft" min="0" max="8" step="1" ' +
+      'value="' + (parts.feet !== "" ? parts.feet : "") + '" inputmode="numeric" />' +
+      '<div class="field-hint">Example: 5 feet.</div>' +
+      '<div class="field-error"></div></div>' +
+      '<div class="field" data-field="assess-height-in">' +
+      '<label class="field-label" for="assess-height-in">Height (inches)<span class="field-unit">in</span></label>' +
+      '<input type="number" id="assess-height-in" name="assess-height-in" min="0" max="11" step="0.1" ' +
+      'value="' + (parts.inches !== "" ? parts.inches : "") + '" inputmode="decimal" />' +
+      '<div class="field-hint">0&ndash;11 inches. Example: 0 inches.</div>' +
+      '<div class="field-error"></div></div>'
+    );
+  }
+
+  function heightSummaryContent(cm, unit) {
+    if (cm === null || cm === undefined || cm === "") {
+      return "Selected height: <b>&mdash;</b>";
+    }
+    const cmText = formatCmValue(cm);
+    if (unit === "ftin") {
+      return "Selected height: <b>" + esc(formatHeightFtIn(cm)) + "</b> " +
+        '<span class="muted">(' + esc(cmText) + " cm)</span>";
+    }
+    return "Selected height: <b>" + esc(cmText) + " cm</b>";
+  }
+
+  function validateHeightUnitFields() {
+    function apply(input, message) {
+      if (!input) return;
+      const field = input.closest(".field");
+      const errorBox = field ? field.querySelector(".field-error") : null;
+      if (field) field.classList.toggle("invalid", Boolean(message));
+      if (errorBox) errorBox.textContent = message;
+    }
+    const feetInput = $("#assess-height-ft");
+    const inchesInput = $("#assess-height-in");
+    if (feetInput) {
+      const raw = feetInput.value.trim();
+      const value = Number(raw);
+      apply(feetInput, raw !== "" && (!Number.isFinite(value) || value < 0 || value > 8)
+        ? "Use 0\u20138 ft."
+        : "");
+    }
+    if (inchesInput) {
+      const raw = inchesInput.value.trim();
+      const value = Number(raw);
+      apply(inchesInput, raw !== "" && (!Number.isFinite(value) || value < 0 || value > 11)
+        ? "Use 0\u201311 in."
+        : "");
+    }
+  }
+
+  function refreshBmiUI() {
+    const height = assessmentValueFor("height");
+    const weight = assessmentValueFor("weight");
+    const unit = assessmentState().heightUnit || "cm";
+    const bmi = syncAssessmentBmi();
+    const hintState = bmiHintState(height, weight, bmi, unit);
+    const outside = bmi !== null && !bmiIsSupported(bmi);
+    const valueEl = $(".bmi-result-value");
+    const bandEl = $(".bmi-result-band");
+    if (valueEl) valueEl.textContent = bmi !== null ? bmi.toFixed(2) : "\u2013";
+    if (bandEl) {
+      bandEl.textContent = bmi === null
+        ? "Not calculated"
+        : outside
+          ? "Outside supported range (" + BMI_MIN + "\u2013" + BMI_MAX + ")"
+          : bmiBand(bmi);
+    }
+    const hint = $(".field-hint-bmi");
+    if (hint) {
+      hint.className = "field-hint-bmi bmi-hint-" + hintState.tone;
+      hint.textContent = hintState.text;
+    }
+    const summary = $("#heightSummary");
+    if (summary) summary.innerHTML = heightSummaryContent(height, unit);
+  }
+
   function renderSectionMeasurements() {
     const height = assessmentValueFor("height");
     const weight = assessmentValueFor("weight");
+    const unit = assessmentState().heightUnit || "cm";
     const bmi = syncAssessmentBmi();
-    const hint = bmiHintState(height, weight, bmi);
+    const hint = bmiHintState(height, weight, bmi, unit);
     const outside = bmi !== null && !bmiIsSupported(bmi);
     const band = bmi === null
       ? "Not calculated"
       : outside
         ? "Outside supported range (" + BMI_MIN + "\u2013" + BMI_MAX + ")"
         : bmiBand(bmi);
+    const heightFields = unit === "ftin"
+      ? heightFieldFtInHTML(height)
+      : heightFieldCmHTML(height);
     return (
       '<div class="assess-section">' +
-      '<div class="assess-grid">' +
-      renderSectionForField(8, height) +
+      heightUnitSwitchHTML(unit) +
+      '<div class="assess-grid' + (unit === "ftin" ? " three" : "") + '">' +
+      heightFields +
       renderSectionForField(9, weight) +
       "</div>" +
+      '<div class="height-summary" id="heightSummary">' + heightSummaryContent(height, unit) + "</div>" +
       '<div class="bmi-calc">' +
       '<div class="bmi-result">' +
       '<div class="bmi-result-label">Calculated BMI</div>' +
@@ -2202,7 +2362,11 @@
       let valid = true;
       let display = "&ndash;";
       if (present) {
-        if (item.name === "bmi") display = Number(val).toFixed(2) + " " + item.unit;
+        if (item.name === "height") {
+          const reviewUnit = assessmentState().heightUnit || "cm";
+          display = formatCmValue(val) + " cm";
+          if (reviewUnit === "ftin") display += " (" + formatHeightFtIn(val) + ")";
+        } else if (item.name === "bmi") display = Number(val).toFixed(2) + " " + item.unit;
         else if (item.name === "stress_level") display = String(val) + " / 10";
         else if (typeof val === "number") display = val.toFixed(0) + (item.unit ? " " + item.unit : "");
         else display = String(val);
@@ -2427,16 +2591,43 @@
       }
     }
     if (key === "measurements") {
+      const unit = assessmentState().heightUnit || "cm";
+      if (unit === "ftin") {
+        const feetInput = $("#assess-height-ft");
+        const inchesInput = $("#assess-height-in");
+        if (feetInput && inchesInput) {
+          const feetRaw = feetInput.value.trim();
+          const inchesRaw = inchesInput.value.trim();
+          if (feetRaw === "" || inchesRaw === "") {
+            return "Enter height in both feet and inches.";
+          }
+          const feet = Number(feetRaw);
+          const inches = Number(inchesRaw);
+          if (!Number.isFinite(feet) || !Number.isFinite(inches)) {
+            return "Enter numeric values for feet and inches.";
+          }
+          if (inches < 0 || inches > 11) {
+            return "Inches must be between 0 and 11.";
+          }
+          if (feet < 0 || feet > 8) {
+            return "Feet must be between 0 and 8.";
+          }
+        }
+      }
       const height = assessmentValueFor("height");
       const weight = assessmentValueFor("weight");
       const h = Number(height);
       const w = Number(weight);
       if (height === null || height === "" || weight === null || weight === "" ||
           !Number.isFinite(h) || !Number.isFinite(w) || h <= 0 || w <= 0) {
-        return "Enter both height in centimetres and weight in kilograms.";
+        return unit === "ftin"
+          ? "Enter height in feet and inches and weight in kilograms."
+          : "Enter both height in centimetres and weight in kilograms.";
       }
       if (h < 50 || h > 250) {
-        return "Height must be between 50 and 250 cm. Verify the measurement.";
+        return unit === "ftin"
+          ? "Height must be between 50 and 250 cm (about 1 ft 8 in to 8 ft 2 in). Verify the measurement."
+          : "Height must be between 50 and 250 cm. Verify the measurement.";
       }
       if (w < 20 || w > 250) {
         return "Weight must be between 20 and 250 kg. Verify the measurement.";
@@ -2446,7 +2637,7 @@
         return "Height and weight could not be used to calculate BMI. Verify the measurements.";
       }
       if (!bmiIsSupported(bmi)) {
-        return bmiOutsideMessage(bmi);
+        return bmiOutsideMessage(bmi, unit);
       }
     }
     return "";
@@ -2456,7 +2647,9 @@
     let selector = "";
     if (key === "blood_pressure") selector = 'input[name="assess-value-blood_pressure"]';
     else if (key === "cholesterol") selector = 'input[name="assess-value-cholesterol"]';
-    else if (key === "measurements") selector = 'input[name="assess-height"]';
+    else if (key === "measurements") selector = assessmentState().heightUnit === "ftin"
+      ? 'input[name="assess-height-ft"]'
+      : 'input[name="assess-height"]';
     let target = selector ? $(selector) : null;
     if (!target && key === "blood_pressure") target = $('input[name="assess-source-blood_pressure"]');
     if (!target && key === "cholesterol") target = $('input[name="assess-source-cholesterol"]');
@@ -2509,8 +2702,10 @@
 
   function readDomIntoState(form) {
     if (!form) return;
+    const heightUnit = assessmentState().heightUnit || "cm";
     ASSESS_SCHEMA.forEach(function (item) {
       if (item.type === "calculated") return;
+      if (item.name === "height") return;
       const selector = '[name="assess-' + item.name + '"]' + (item.type === "categorical" ? ":checked" : "");
       const input = form.querySelector(selector);
       if (!input) return;
@@ -2519,6 +2714,27 @@
       if (input.type === "number" && value !== "") value = Number(value);
       assessmentSet(item.name, { source: cur.source, value: value });
     });
+
+    // Height is stored canonically in centimetres regardless of the chosen
+    // input method. Switching the unit never changes the stored height.
+    if (heightUnit === "ftin") {
+      const feetInput = form.querySelector('input[name="assess-height-ft"]');
+      const inchesInput = form.querySelector('input[name="assess-height-in"]');
+      if (feetInput && inchesInput) {
+        assessmentSet("height", {
+          source: "user-reported",
+          value: ftInToCm(feetInput.value, inchesInput.value),
+        });
+      }
+    } else {
+      const cmInput = form.querySelector('input[name="assess-height"]');
+      if (cmInput) {
+        const cur = assessmentGet("height") || { source: "user-reported", value: null };
+        let value = cmInput.value;
+        if (value !== "") value = Number(value);
+        assessmentSet("height", { source: cur.source, value: value });
+      }
+    }
     const bpSource = form.querySelector('input[name="assess-source-blood_pressure"]:checked');
     if (bpSource) {
       const cur = assessmentGet("blood_pressure") || { source: "unknown", value: null };
@@ -2706,7 +2922,7 @@
       APP.ui.resultRecordId = record.id;
       // A completed assessment is saved to history; reset the wizard and close
       // the dialog. The result stays visible on the Predict page.
-      APP.ui.assessment = { step: 1, sections: {}, acknowledged: false, open: false, busy: false, stageError: "" };
+      APP.ui.assessment = { step: 1, sections: {}, acknowledged: false, open: false, busy: false, stageError: "", heightUnit: "cm" };
       closeAssessment(false);
       navigate("predict");
     } catch (error) {
@@ -3871,9 +4087,17 @@
       if (body) readDomIntoState(body);
       assessmentState().stageError = "";
       handleAssessmentRun();
+    } else if (action === "height-unit") {
+      const unit = element.getAttribute("data-unit") === "ftin" ? "ftin" : "cm";
+      const state = assessmentState();
+      if (state.heightUnit !== unit) {
+        state.heightUnit = unit;
+        state.stageError = "";
+        renderAssessmentModal();
+      }
     } else if (action === "assessment-reset") {
       const wasOpen = Boolean(APP.ui.assessment.open);
-      APP.ui.assessment = { step: 1, sections: {}, acknowledged: false, open: wasOpen, busy: false, stageError: "" };
+      APP.ui.assessment = { step: 1, sections: {}, acknowledged: false, open: wasOpen, busy: false, stageError: "", heightUnit: "cm" };
       APP.ui.assessmentVerification = null;
       if (wasOpen) renderAssessmentModal();
       else renderRoute();
@@ -3950,6 +4174,23 @@
       } else if (event.target.name && String(event.target.name).indexOf("assess-") === 0) {
         const name = String(event.target.name);
         if (name.indexOf("assess-stress-") === 0 || name.indexOf("assess-source-") === 0) return;
+        if (name === "assess-height-ft" || name === "assess-height-in") {
+          const feetInput = $("#assess-height-ft");
+          const inchesInput = $("#assess-height-in");
+          const cm = ftInToCm(
+            feetInput ? feetInput.value : "",
+            inchesInput ? inchesInput.value : ""
+          );
+          assessmentSet("height", { source: "user-reported", value: cm });
+          validateHeightUnitFields();
+          refreshBmiUI();
+          if (assessmentState().stageError) {
+            assessmentState().stageError = "";
+            const banner = $(".assess-stage-error");
+            if (banner) banner.remove();
+          }
+          return;
+        }
         const field = name.replace("assess-", "");
         const cur = assessmentGet(field) || { source: "user-reported", value: null };
         let value = event.target.value;
@@ -3966,26 +4207,7 @@
           if (item) validateAssessmentNumeric(event.target, item);
         }
         if (field === "height" || field === "weight") {
-          const bmi = syncAssessmentBmi();
-          const height = assessmentValueFor("height");
-          const weight = assessmentValueFor("weight");
-          const hintState = bmiHintState(height, weight, bmi);
-          const outside = bmi !== null && !bmiIsSupported(bmi);
-          const valueEl = $(".bmi-result-value");
-          const bandEl = $(".bmi-result-band");
-          if (valueEl) valueEl.textContent = bmi !== null ? bmi.toFixed(2) : "\u2013";
-          if (bandEl) {
-            bandEl.textContent = bmi === null
-              ? "Not calculated"
-              : outside
-                ? "Outside supported range (" + BMI_MIN + "\u2013" + BMI_MAX + ")"
-                : bmiBand(bmi);
-          }
-          const hint = $(".field-hint-bmi");
-          if (hint) {
-            hint.className = "field-hint-bmi bmi-hint-" + hintState.tone;
-            hint.textContent = hintState.text;
-          }
+          refreshBmiUI();
         }
       }
     });

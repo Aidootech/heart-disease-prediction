@@ -3132,6 +3132,68 @@ table.table td.model-cell {
   font-weight: 600;
 }
 
+/* Height unit switch */
+.height-unit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.height-unit-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.unit-switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: #f8fafc;
+}
+
+.unit-btn {
+  border: 0;
+  background: transparent;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--slate-600);
+  white-space: nowrap;
+  transition: background 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+
+.unit-btn:hover {
+  color: var(--blue-600);
+  background: var(--blue-50);
+}
+
+.unit-btn.active {
+  background: var(--card);
+  color: var(--blue-700);
+  box-shadow: var(--shadow-xs);
+}
+
+.height-summary {
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--slate-600);
+}
+
+.height-summary b {
+  color: var(--navy);
+}
+
+.assess-grid.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 /* Stress questionnaire */
 .stress-q {
   border: 1px solid var(--line);
@@ -3744,6 +3806,9 @@ body.modal-open {
     flex: 1 1 auto;
   }
   .assess-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .assess-grid.three {
     grid-template-columns: minmax(0, 1fr);
   }
   .modal-title {

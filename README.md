@@ -164,9 +164,17 @@ definitions and are not reinterpreted.
 
 ### BMI and stress
 
-- Height is entered in **centimetres** and weight in **kilograms**. BMI is
-  calculated as `weight / height(m)²`, displayed to two decimals, and labelled
-  **system calculated**.
+- Height can be entered in **centimetres** or **feet and inches** using a clear
+  unit switch. Feet/inches are converted internally as
+  `cm = (feet × 30.48) + (inches × 2.54)`, then to metres for BMI. Inches are
+  limited to 0–11 and feet to 0–8.
+- The canonical height is always stored in centimetres, so switching between
+  centimetres and feet/inches does not change the actual height. The stage shows
+  the selected height in both the chosen unit and its centimetre equivalent.
+- Weight is entered in **kilograms**. BMI is calculated as
+  `weight / height(m)²`, displayed to two decimals, and labelled **system
+  calculated**. Examples: 170 cm / 70 kg → 24.22; 5 ft 0 in / 50 kg → 21.53;
+  5 ft 8 in / 70 kg → 23.46.
 - BMI between **10 and 60 kg/m²** is accepted. Values below 10 or above 60, and
   missing, zero or negative height/weight, are rejected. The message shows the
   calculated BMI, the supported range, the required units, and asks the user to

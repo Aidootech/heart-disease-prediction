@@ -229,7 +229,11 @@ class EdgePredictor:
             "model": model_key,
             "model_name": model["name"],
             "prediction": label,
-            "label": "Heart Disease Detected" if label == 1 else "No Heart Disease Detected",
+            "label": (
+                "Model classification: Positive"
+                if label == 1
+                else "Model classification: Negative"
+            ),
             "probability": round(probability, 6),
             "probability_no_disease": round(1.0 - probability, 6),
             "threshold": 0.5,

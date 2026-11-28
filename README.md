@@ -1,7 +1,7 @@
 # Heart Disease Prediction System
 
-A complete, reproducible machine-learning system that estimates a patient's
-probability of heart disease from ten clinical inputs, compares four classifiers,
+A complete, reproducible machine-learning system that produces a model-estimated score for
+heart-disease classification from ten clinical inputs, compares four classifiers,
 and exposes the full workflow through a healthcare analytics interface.
 
 The project ships **two front ends that share one set of verified model artifacts**:
@@ -50,14 +50,34 @@ per-user prediction history.
 ## Web workspace
 
 The web edition opens on a sign-in screen. Accounts are **client-side only**:
-credentials and prediction history are kept in the browser's `localStorage`.
-Passwords are stored as SHA-256 digests (with a deterministic fallback when
-`crypto.subtle` is unavailable), and nothing is sent to a server.
+account records, sessions and prediction history are kept in the browser's
+`localStorage`/`sessionStorage`. Passwords are stored as salted
+PBKDF2-SHA-256 hashes (150,000 iterations); plaintext passwords are never
+stored. Accounts created with the earlier unsalted digest are upgraded
+transparently on their next successful sign-in. New passwords require at least
+8 characters with at least one letter and one number.
+
+Browser-local authentication is a demonstration, **not a security boundary**.
+Anyone with access to the browser profile can modify local storage, so this
+edition must not be used with real patient-identifiable or confidential
+information. Browser storage is not an encrypted medical-record store.
+Password creation and verification require Web Crypto (`crypto.subtle`), which
+is available on HTTPS and localhost; the app refuses to store a weak hash when
+it is unavailable. Sessions created by older versions are rejected once; sign
+in again to create a v2 session.
+
+When a prediction is run, the ten model features are sent to `POST /api/predict`
+for scoring. The API is stateless and does not save submitted values. Account
+records and prediction history are not sent to the API. Sessions expire after
+30 days with "Keep me signed in" or 12 hours without it; signing out clears
+session-scoped assessment state.
 
 - **Sign in** with an existing local account.
-- **Create account** with a name, email and password (8+ characters).
+- **Create account** with a name, email and password (8+ characters, including
+  a letter and a number).
 - **Explore the demo** with the seeded account `demo@cardiocare.app` /
-  `demo1234`.
+  `demo1234`. The demo button opens this seeded local account without a
+  password; it is a teaching feature, not authentication.
 
 Predictions can be entered directly on the Predict page or through a guided,
 step-by-step assessment that records how blood pressure and cholesterol were
@@ -76,7 +96,7 @@ The signed-in shell contains exactly six navigation items:
 | Section | Contents |
 | --- | --- |
 | **Dashboard** | Image slideshow, cohort KPIs, heart overview, average vitals, cross-validated F1 by model, selected model, recent predictions, target distribution |
-| **Predict** | Ten-field patient form, model picker, serverless scoring, probability meter, drivers, clinical indicators, cross-model comparison, result download, and a guided-assessment dialog |
+| **Predict** | Ten-field patient form, model picker, serverless scoring, model-score meter, explanation type, rule-based input flags, cross-model comparison, result download, and a guided-assessment dialog |
 | **Models** | Model KPIs, comparison table, ROC curves, confusion matrix, classification report, algorithm cards, training timeline and run record |
 | **Dataset** | Record preview, target distribution, disease rate by sex, numeric summaries, IQR bars, correlation heatmap, data-quality notes |
 | **History** | Per-user records with search, risk filter, count badge, CSV/JSON export, row download and deletion |
@@ -191,19 +211,48 @@ definitions and are not reinterpreted.
 - The stress questionnaire uses three 1–5 frequency questions. All three answers
   are required; the average is mapped linearly to the model's 1–10
   `stress_level` as `round((average − 1) / 4 × 9 + 1)` and labelled
-  **questionnaire derived**. It is a self-reported assessment, not a clinical
-  diagnosis.
+  **questionnaire derived**. This mapping is an application-defined
+  approximation, the questionnaire is not a validated clinical instrument, and
+  the result is not a diagnosis.
+
+### Clinical and dataset assumptions
+
+The source workbook does not include a separate clinical data dictionary, so the
+following are documented application interpretations rather than independently
+verified dataset definitions:
+
+- **Blood pressure** — `blood_pressure` is treated as systolic pressure in mmHg.
+  The workbook does not establish whether it is systolic, diastolic or a
+  composite.
+- **Cholesterol** — `cholesterol` is treated as total serum cholesterol in mg/dL.
+  The workbook does not establish total, LDL or HDL.
+- **Stress** — `stress_level` is a model feature. The guided questionnaire's
+  three-question mapping is application-defined and not clinically validated.
+- **BMI** — directly recorded in the dataset; the guided assessment calculates it
+  from height and weight and does not clip values to the training range.
+- **Physical activity, smoking, diabetes and family history** — taken directly
+  from the dataset columns; category definitions are limited to the workbook's
+  values.
+- **Rule-based input flags** — common reference thresholds (for example systolic
+  BP ≥ 140 mmHg, cholesterol ≥ 240 mg/dL, BMI ≥ 30 kg/m²) are shown separately
+  from model attribution. They have not been validated for this prototype and
+  require qualified clinical review.
 
 ### After prediction
 
-The result page keeps the existing probability, drivers, indicators and model
-comparison, and adds:
+The result page keeps the existing model score, explanation, rule-based input
+flags and model comparison, and adds:
 
-- a plain-language explanation of the estimate;
+- a plain-language explanation of the model classification and score;
+- a statement that the score is not a calibrated clinical probability;
 - professional-measurement and lifestyle guidance;
 - an urgent-care notice for chest pain, severe breathing difficulty, fainting
   or stroke-like symptoms;
 - a reminder that the tool is an academic prototype, not a diagnosis.
+
+Measurement source and verification are captured only in the guided assessment.
+The direct form and the Streamlit form accept user-entered values without
+capturing source, so those results are explicitly presented as unverified.
 
 ### Persistence
 
@@ -258,19 +307,21 @@ Four scikit-learn pipelines are trained under one identical protocol:
 
 ### Honest, measured results
 
-Held-out test set (n = 100). Decision rule: **P(heart disease) ≥ 0.50** for every
-model and every metric.
+Held-out test set (n = 100). Decision rule: **positive-class score ≥ 0.50** for every
+model and every metric. Scores are model outputs, not calibrated clinical probabilities.
 
-| Model | Accuracy | Precision | Recall | F1 | ROC-AUC | CV F1 |
-| --- | --- | --- | --- | --- | --- | --- |
-| Logistic Regression | 0.560 | 0.562 | 0.774 | **0.651** | 0.505 | 0.614 |
-| Decision Tree | 0.460 | 0.474 | 0.170 | 0.250 | 0.484 | 0.522 |
-| Random Forest | 0.570 | 0.581 | 0.679 | 0.626 | 0.533 | 0.555 |
-| Support Vector Machine | 0.530 | 0.530 | 1.000 | 0.693 | 0.412 | 0.582 |
+| Model | Accuracy | Precision | Recall | F1 (positive) | Macro F1 | Specificity | ROC-AUC | CV F1 (positive) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Logistic Regression | 0.560 | 0.562 | 0.774 | **0.651** | 0.528 | 0.319 | 0.505 | 0.614 |
+| Decision Tree | 0.460 | 0.474 | 0.170 | 0.250 | 0.414 | 0.787 | 0.484 | 0.522 |
+| Random Forest | 0.570 | 0.581 | 0.679 | 0.626 | 0.560 | 0.447 | 0.533 | 0.555 |
+| Support Vector Machine | 0.530 | 0.530 | 1.000 | 0.693 | 0.346 | 0.000 | 0.412 | 0.582 |
 
 Models are selected by **mean cross-validated F1** on the training set, which
 chooses **Logistic Regression** (CV F1 = 0.614). The highest cross-validated
-ROC-AUC across all models is **0.538**.
+ROC-AUC across all models is **0.538**. All held-out ROC-AUC values are close to
+0.50, indicating weak discrimination. SVM recall 1.000 is paired with specificity
+0.000 and ROC-AUC 0.412 because it classified all held-out patients as positive.
 
 **Interpretation.** Discrimination is close to chance on this synthetic sample.
 These numbers are reported unchanged, precisely so the project demonstrates a
@@ -384,6 +435,17 @@ PASS  validation accepted a real dataset row
 Overall: PASS
 ```
 
+### Verify accessibility contracts
+
+```bash
+npm run test:a11y
+```
+
+This dependency-free check protects the keyboard/ARIA contracts for the stress
+questionnaire, form labels and error associations, modal focus handling, dataset
+tabs, responsive navigation and contrast tokens. It supplements, but does not
+replace, manual keyboard testing and a browser-based accessibility audit.
+
 ---
 
 ## Why a separate Vercel edition?
@@ -396,10 +458,10 @@ function limit. The web edition therefore:
    offline, and
 2. Replays the exact same arithmetic in a dependency-free Node.js function
    (standardisation, one-hot encoding, float32 tree traversal, libsvm Platt
-   calibration).
+   score mapping).
 
 The replay is continuously checked against scikit-learn, so the live API and the
-notebooks produce the same probabilities to ~1e-13.
+notebooks produce the same scores to ~1e-13.
 
 ---
 
@@ -433,11 +495,11 @@ Response (abridged):
   "model": "logistic_regression",
   "model_name": "Logistic Regression",
   "prediction": 1,
-  "label": "Heart Disease Detected",
+  "label": "Model classification: Positive",
   "probability": 0.5024,
   "probability_no_disease": 0.4976,
   "threshold": 0.5,
-  "risk_band": { "key": "moderate", "label": "Intermediate probability" },
+  "risk_band": { "key": "moderate", "label": "Intermediate model-estimated score" },
   "drivers": [ ... ],
   "clinical_indicators": [ ... ],
   "comparison": { "...": "all four models scored on the same inputs" },
@@ -445,12 +507,26 @@ Response (abridged):
 }
 ```
 
+The `probability` and `probability_no_disease` field names are retained for API
+compatibility; their values are model output scores, not calibrated clinical
+probabilities. `label` is a model classification, not a diagnosis.
+
 - `GET /api/predict` → service metadata and the model catalogue.
 - Invalid input → `422` with a per-field `errors` array.
-- Unknown model → `400`.
+- Unknown model → `400`; malformed JSON or a non-object body → `400`.
+- Request bodies over 1 MB → `413`.
+- Unsupported methods → `405` with an `Allow` header.
+- Unexpected failures → a generic `500` without stack traces or internal paths.
 
 Input bounds are enforced server-side, and values outside the observed training
 range come back as `warnings` (an extrapolation notice) without failing.
+
+Cross-origin access is allowlisted. Set `ALLOWED_ORIGINS` to a comma-separated
+list of approved deployment origins (for example
+`ALLOWED_ORIGINS=https://cardiocare.example.edu`). Same-origin requests and the
+localhost preview origins are always accepted. The public endpoint has no
+built-in rate limiter because serverless instances do not share memory; apply
+platform-level rate limits or quotas if it is exposed publicly.
 
 ---
 
@@ -474,7 +550,7 @@ Vercel never tries to build a heavy Python function.
 - **Reproducible:** every split, fold and estimator uses `random_state=42`; the
   environment is recorded in the metadata.
 - **Consistent decision rule:** the same 0.50 threshold drives metrics and live
-  predictions, including for SVM (Platt probabilities, not the raw margin).
+  predictions, including for SVM (Platt scores, not the raw margin).
 - **Fail-loud validation:** numeric ranges, categorical options and missing
   fields are checked in both Python and JavaScript with the same bounds.
 
@@ -485,6 +561,13 @@ Vercel never tries to build a heavy Python function.
 - Synthetic 500-row cohort with near-zero learnable signal.
 - No external validation, calibration study or fairness audit.
 - Not reviewed as a medical device; no privacy or regulatory clearance.
+- Client-side authentication cannot provide server-enforced authorization.
+  Local accounts and sessions can be modified by anyone with browser developer
+  tools; account separation is a demo convenience, not a security boundary.
+- Browser storage is not encrypted. Do not enter real patient-identifiable or
+  confidential information.
+- The public prediction API has no built-in rate limiting. Public deployments
+  should apply platform-level rate limits, quotas and monitoring.
 - A real deployment would require a representative clinical cohort, prospective
   validation, calibration analysis, subgroup auditing and regulatory review.
 

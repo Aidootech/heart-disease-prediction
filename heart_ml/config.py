@@ -117,12 +117,11 @@ MODEL_SPECS = [
         "family": "Linear model",
         "color": "#0E7C86",
         "description": (
-            "A linear classifier that estimates the log-odds of heart disease "
-            "and converts them into calibrated probabilities. It is highly "
-            "interpretable and provides a strong baseline for clinical risk "
-            "screening."
+            "A linear classifier that estimates the log-odds of the positive "
+            "class and provides patient-specific coefficient contributions. The "
+            "output is a model score, not a calibrated clinical probability."
         ),
-        "strengths": "Interpretable coefficients · fast · well-calibrated probabilities",
+        "strengths": "Interpretable coefficients · patient-specific contributions · fast",
     },
     {
         "key": "decision_tree",
@@ -131,11 +130,12 @@ MODEL_SPECS = [
         "family": "Tree-based model",
         "color": "#E4572E",
         "description": (
-            "Recursively partitions patients into risk groups using feature "
-            "thresholds. The resulting rules are easy to read and explain to "
-            "non-technical audiences, although a single tree can overfit."
+            "Recursively partitions patient profiles into groups using feature "
+            "thresholds. The resulting rules are easy to inspect, but a single "
+            "tree can overfit and its feature importance is global rather than "
+            "patient-specific."
         ),
-        "strengths": "Transparent decision rules · no scaling required",
+        "strengths": "Transparent decision rules · global feature importance · no scaling required",
     },
     {
         "key": "random_forest",
@@ -144,11 +144,12 @@ MODEL_SPECS = [
         "family": "Ensemble model",
         "color": "#2F6B8F",
         "description": (
-            "An ensemble of decorrelated decision trees whose votes are "
-            "averaged. It captures non-linear interactions, is robust to "
-            "outliers and usually delivers the strongest tabular performance."
+            "An ensemble of decorrelated decision trees whose outputs are "
+            "averaged. It can capture non-linear interactions, but in this small "
+            "synthetic sample its discrimination is weak and its feature "
+            "importance is global, not patient-specific."
         ),
-        "strengths": "High accuracy · robust · feature importance ranking",
+        "strengths": "Non-linear interactions · ensemble averaging · global importance",
     },
     {
         "key": "svm",
@@ -157,11 +158,11 @@ MODEL_SPECS = [
         "family": "Kernel model",
         "color": "#8A5CF6",
         "description": (
-            "Finds a maximum-margin boundary in a radial-basis-function "
-            "feature space. It performs well on compact, scaled clinical "
-            "datasets and produces probability estimates via Platt scaling."
+            "Finds a maximum-margin boundary in a radial-basis-function feature "
+            "space and uses Platt scaling for class scores. This implementation "
+            "does not provide patient-specific feature contributions."
         ),
-        "strengths": "Effective in high dimensions · strong margin separation",
+        "strengths": "Kernel decision boundary · Platt scores · no native per-patient explanation",
     },
 ]
 
@@ -199,7 +200,7 @@ PALETTE = {
 PROJECT = {
     "title": "Heart Disease Prediction System",
     "short_title": "CardioCare Analytics",
-    "tagline": "Machine-learning decision support for cardiovascular risk screening",
+    "tagline": "Machine-learning demonstration for model-scored heart-disease classification",
     "version": "1.0.0",
     "author": "Academic Machine Learning Project",
     "institution": "Department of Computer Science",

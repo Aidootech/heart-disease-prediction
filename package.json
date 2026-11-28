@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "node scripts/dev_server.cjs",
-    "verify": "node scripts/verify_js.cjs"
+    "verify": "node scripts/verify_js.cjs",
+    "test:a11y": "node --test tests/accessibility.test.cjs"
   }
 }

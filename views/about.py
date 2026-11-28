@@ -38,9 +38,9 @@ def render() -> None:
 
     hero(
         PROJECT["title"],
-        "An academic machine-learning system that estimates heart-disease probability from ten "
-        "clinical inputs, compares four classifiers and exposes the whole workflow through a "
-        "healthcare analytics interface.",
+        "An academic machine-learning system that produces a model-estimated score for "
+        "heart-disease classification from ten clinical inputs, compares four classifiers "
+        "and exposes the workflow through a healthcare analytics interface.",
         eyebrow="About the project",
         badges=[
             PROJECT["author"],
@@ -58,8 +58,8 @@ def render() -> None:
                 """
                 <div style="font-size:.9rem;line-height:1.8;color:#3D5763">
                     The objective is to build a complete, reproducible classification pipeline that
-                    learns from a synthetic hospital dataset and estimates whether a patient is
-                    likely to have heart disease. The project covers the full applied machine-learning
+                    learns from a synthetic hospital dataset and produces a model-estimated score for
+                    heart-disease classification. The project covers the full applied machine-learning
                     lifecycle: data inspection, leakage-safe preprocessing, model training,
                     stratified cross-validation, independent testing, persistence and interactive
                     deployment.
@@ -160,13 +160,13 @@ def render() -> None:
                 unsafe_allow_html=True,
             )
 
-    section("What is classification?", "From features to a probability")
+    section("What is classification?", "From features to a model score")
     steps = [
         (
             "01",
             "Learn from labelled examples",
             "Each training record contains ten inputs and a known outcome (0 or 1). The algorithm "
-            "learns a mapping from inputs to the probability of the positive class.",
+            "learns a mapping from inputs to a score for the positive class.",
         ),
         (
             "02",
@@ -177,16 +177,16 @@ def render() -> None:
         ),
         (
             "03",
-            "Estimate a probability",
+            "Estimate a model score",
             "Logistic Regression uses a linear log-odds model, trees partition the feature space, "
             "Random Forest averages many trees, and the SVM uses a radial-basis kernel with Platt "
-            "probability calibration.",
+            "scaling for score estimates. Platt scaling is not evidence of clinical calibration.",
         ),
         (
             "04",
             "Apply an explicit decision rule",
-            "Heart disease is predicted when the estimated probability is at least 0.50. The same rule "
-            "is applied to test-set metrics and to live predictions, so the reported numbers and the "
+            "The model classification is positive when the estimated score is at least 0.50. The same rule "
+            "is applied to test-set metrics and to live model scores, so the reported numbers and the "
             "interface agree.",
         ),
     ]
@@ -259,7 +259,8 @@ def render() -> None:
     callout(
         "<strong>Limitations and responsible use.</strong> This is an academic prototype trained on a "
         "synthetic 500-record dataset. It has not been externally validated, calibrated on real "
-        "patients, or reviewed as a medical device. Predictions must not be used for diagnosis, "
+        "patients, or reviewed as a medical device. Model scores are experimental outputs, not "
+        "clinical probabilities, and predictions must not be used for diagnosis, "
         "triage or treatment. A real deployment would require a representative clinical cohort, "
         "prospective validation, fairness auditing, calibration analysis, privacy safeguards and "
         "regulatory review.",

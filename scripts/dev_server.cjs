@@ -25,8 +25,26 @@ const TYPES = {
   ".woff2": "font/woff2",
 };
 
+// Keep local preview headers close to the production vercel.json policy so
+// browser tests exercise the same CSP and framing restrictions.
+const SECURITY_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "X-Frame-Options": "DENY",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+  "Content-Security-Policy":
+    "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; " +
+    "img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+    "font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; " +
+    "form-action 'self'",
+};
+
 http
   .createServer((req, res) => {
+    Object.entries(SECURITY_HEADERS).forEach(([key, value]) => {
+      res.setHeader(key, value);
+    });
+
     const url = (req.url || "/").split("?")[0];
 
     if (url.startsWith("/api/predict")) {
@@ -34,11 +52,19 @@ http
       return;
     }
 
-    let target = decodeURIComponent(url);
+    let target;
+    try {
+      target = decodeURIComponent(url);
+    } catch (error) {
+      res.statusCode = 400;
+      res.end("Bad request");
+      return;
+    }
     if (target === "/") target = "/index.html";
-    const file = path.join(root, target);
+    const file = path.resolve(root, "." + target);
+    const relative = path.relative(root, file);
 
-    if (!file.startsWith(root)) {
+    if (relative.startsWith("..") || path.isAbsolute(relative)) {
       res.statusCode = 403;
       res.end("Forbidden");
       return;

@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>CardioCare · Heart Disease Prediction System</title>
-  <meta name="description" content="A clinical decision-support workspace for exploring a synthetic hospital cohort, comparing four verified classifiers and estimating an individual patient's probability of heart disease." />
+  <meta name="description" content="A clinical analytics workspace for exploring a synthetic hospital cohort, comparing four verified classifiers and producing an experimental model-estimated score for heart-disease classification." />
   <meta name="theme-color" content="#0f172a" />
   <link rel="icon" type="image/png" href="assets/images/cardiocare-logo.png" />
   <link rel="apple-touch-icon" href="assets/images/cardiocare-logo.png" />
@@ -14,6 +14,18 @@
   <link rel="stylesheet" href="assets/styles.css" />
 </head>
 <body>
+  <a class="skip-link" id="skipLink" href="#view" hidden>Skip to main content</a>
+
+  <div class="boot-screen" id="bootScreen" role="status" aria-live="polite">
+    <div class="boot">
+      <div class="boot-mark" aria-hidden="true"></div>
+      <div>
+        <h1>Loading CardioCare</h1>
+        <p>Reading the published dataset and verified model artifacts…</p>
+      </div>
+    </div>
+  </div>
+
   <!-- ======================================================================
        Authentication
        ====================================================================== -->
@@ -31,22 +43,22 @@
 
         <form id="authForm" novalidate>
           <div class="field" id="nameField" hidden>
-            <label class="field-label" for="authName">Full name</label>
-            <input type="text" id="authName" name="name" autocomplete="name" placeholder="Dr. Daniel Sullivan" />
-            <div class="field-error" id="nameError"></div>
+            <label class="field-label" for="authName">Full name<span class="required-mark" id="nameRequired" aria-hidden="true" hidden> *</span></label>
+            <input type="text" id="authName" name="name" autocomplete="name" placeholder="Dr. Daniel Sullivan" aria-describedby="nameError" />
+            <div class="field-error" id="nameError" role="alert"></div>
           </div>
           <div class="field">
-            <label class="field-label" for="authEmail">Email address</label>
-            <input type="email" id="authEmail" name="email" autocomplete="email" placeholder="you@hospital.org" required />
-            <div class="field-error" id="emailError"></div>
+            <label class="field-label" for="authEmail">Email address<span class="required-mark" aria-hidden="true"> *</span></label>
+            <input type="email" id="authEmail" name="email" autocomplete="email" placeholder="you@hospital.org" aria-describedby="emailError" required />
+            <div class="field-error" id="emailError" role="alert"></div>
           </div>
           <div class="field">
-            <label class="field-label" for="authPassword">Password</label>
+            <label class="field-label" for="authPassword">Password<span class="required-mark" aria-hidden="true"> *</span></label>
             <div class="password-wrap">
-              <input type="password" id="authPassword" name="password" autocomplete="current-password" placeholder="Enter your password" required />
+              <input type="password" id="authPassword" name="password" autocomplete="current-password" placeholder="Enter your password" aria-describedby="passwordError" required />
               <button type="button" class="password-toggle" id="passwordToggle" aria-label="Show password">Show</button>
             </div>
-            <div class="field-error" id="passwordError"></div>
+            <div class="field-error" id="passwordError" role="alert"></div>
           </div>
 
           <div class="auth-row">
@@ -55,7 +67,7 @@
           </div>
 
           <button class="btn primary wide" id="authSubmit" type="submit">Sign in</button>
-          <div class="auth-error" id="authError" hidden></div>
+          <div class="auth-error" id="authError" role="alert" aria-live="assertive" hidden></div>
         </form>
 
         <button class="btn ghost wide demo-button" id="demoLogin" type="button">
@@ -68,9 +80,10 @@
           <button type="button" class="link-button" id="authSwitch">Create an account</button>
         </p>
 
-        <p class="auth-legal">
-          Demo authentication. Accounts and prediction history are stored only in this browser.
-        </p>
+        <div class="auth-notice" role="note" aria-label="Academic, privacy and data-handling notice">
+          <strong>Academic prototype — not a medical device.</strong>
+          <p>CardioCare is an educational demonstration and must not be used for medical decisions. Never enter real patient-identifiable or confidential health information. Accounts and prediction history are stored in this browser and are not encrypted. Health features submitted for a model score are sent to the CardioCare prediction API for scoring and are not saved by that API. Model outputs do not replace evaluation by a qualified healthcare professional.</p>
+        </div>
       </div>
 
       <div class="auth-visual">
@@ -83,7 +96,7 @@
           <ul class="auth-points">
             <li>Parity-verified model inference</li>
             <li>Patient-level explanations and indicators</li>
-            <li>Private, browser-based prediction history</li>
+            <li>Browser-based model assessment history (demo only)</li>
           </ul>
           <p class="auth-visual-note">Academic prototype · not a medical device</p>
         </div>
@@ -103,7 +116,7 @@
       </a>
 
       <div class="side-label">Workspace</div>
-      <nav class="nav" id="nav">
+      <nav class="nav" id="nav" aria-label="Workspace">
         <a class="nav-item" href="#/dashboard" data-route="dashboard">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><rect x="3.5" y="3.5" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="3.5" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.7"/><rect x="3.5" y="13.5" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="13.5" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.7"/></svg>
@@ -150,7 +163,7 @@
 
     <div class="workspace">
       <header class="topbar">
-        <button class="icon-button menu-button" id="menuButton" aria-label="Open navigation" aria-expanded="false">
+        <button class="icon-button menu-button" id="menuButton" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar">
           <svg viewBox="0 0 24 24" fill="none"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
 
@@ -163,7 +176,7 @@
         </form>
 
         <div class="topbar-right">
-          <button class="icon-button" id="notificationButton" aria-label="Notifications" aria-expanded="false">
+          <button class="icon-button" id="notificationButton" aria-label="Open notifications" aria-expanded="false" aria-controls="notificationPanel">
             <svg viewBox="0 0 24 24" fill="none"><path d="M6.5 9.5a5.5 5.5 0 0 1 11 0c0 4 1.5 5.5 1.5 5.5H5s1.5-1.5 1.5-5.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M10 18.5a2 2 0 0 0 4 0" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
             <span class="notification-dot" id="notificationDot" hidden></span>
           </button>
@@ -171,7 +184,7 @@
         </div>
       </header>
 
-      <div class="notification-panel" id="notificationPanel" hidden>
+      <div class="notification-panel" id="notificationPanel" role="region" aria-label="Recent activity" hidden>
         <div class="panel-head">
           <span>Recent activity</span>
           <button type="button" class="link-button" id="notificationClose">Close</button>
@@ -179,7 +192,7 @@
         <div id="notificationList"></div>
       </div>
 
-      <main class="view" id="view" aria-live="polite">
+      <main class="view" id="view" tabindex="-1" aria-live="polite">
         <div class="boot">
           <div class="boot-mark"></div>
           <div>
@@ -201,14 +214,14 @@
        ====================================================================== -->
   <div class="modal" id="assessmentModal" hidden>
     <div class="modal-backdrop" data-action="assessment-close"></div>
-    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="assessmentTitle">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="assessmentTitle" aria-describedby="assessmentSubtitle">
       <div class="modal-head">
         <div class="modal-head-left">
           <span class="modal-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M9 4.5h6a2 2 0 0 1 2 2V19a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 19V6.5a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.7"/><path d="M10 4.5V3.8h4v.7M9.5 9h5M9.5 12.5h5M9.5 16h3.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
           </span>
           <div>
-            <h2 class="modal-title" id="assessmentTitle">Guided assessment</h2>
+            <h2 class="modal-title" id="assessmentTitle" tabindex="-1">Guided assessment</h2>
             <p class="modal-sub" id="assessmentSubtitle">Complete the patient health assessment</p>
           </div>
         </div>

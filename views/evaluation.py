@@ -30,6 +30,20 @@ from .common import (
 )
 
 
+def _specificity(model: dict) -> float | None:
+    matrix = model.get("confusion_matrix", {})
+    tn = float(matrix.get("tn", 0))
+    fp = float(matrix.get("fp", 0))
+    return tn / (tn + fp) if tn + fp else None
+
+
+def _macro_f1(model: dict) -> float | None:
+    for row in model.get("classification_report", []):
+        if str(row.get("label", "")).lower().startswith("macro"):
+            return float(row["f1"])
+    return None
+
+
 def _metric_mini_chart(meta, metric, best_key):
     fig, ax = new_figure(2.35, 2.55)
     models = sorted(meta["models"].values(), key=lambda item: item["metrics"][metric])
@@ -65,7 +79,7 @@ def render() -> None:
         eyebrow="Model evaluation",
         badges=[
             "Independent 100-patient test set",
-            "5 metrics",
+            "Positive-class and macro metrics",
             "4 classifiers",
             "Parity-verified artifacts",
         ],
@@ -99,7 +113,7 @@ def render() -> None:
     kpi_row(
         [
             ("Selected model", best["name"], f"CV {selected_label} {best['cv'][criterion]['mean']:.3f}", best["color"]),
-            ("Test F1", f"{best['metrics']['f1']:.3f}", "Held-out patients", CORAL),
+            ("Test F1 (positive class)", f"{best['metrics']['f1']:.3f}", "Held-out patients", CORAL),
             ("Test ROC-AUC", f"{best['metrics']['roc_auc']:.3f}", "Discrimination", PRIMARY),
             ("Test accuracy", f"{best['metrics']['accuracy']:.3f}", f"{best['test_samples']} patients", AMBER),
         ]
@@ -112,11 +126,13 @@ def render() -> None:
             {
                 "Model": result["name"],
                 f"CV {selected_label}": result["cv"][criterion]["mean"],
-                "Accuracy": result["metrics"]["accuracy"],
+                "Test F1 (positive)": result["metrics"]["f1"],
+                "Macro F1": _macro_f1(result),
                 "Precision": result["metrics"]["precision"],
                 "Recall": result["metrics"]["recall"],
-                "F1-Score": result["metrics"]["f1"],
+                "Specificity": _specificity(result),
                 "ROC-AUC": result["metrics"]["roc_auc"],
+                "Accuracy": result["metrics"]["accuracy"],
             }
         )
     comparison = pd.DataFrame(rows).sort_values(
@@ -131,6 +147,25 @@ def render() -> None:
             for column in comparison.columns
             if column != "Model"
         },
+    )
+    st.caption(
+        "CV and Test F1 refer to positive-class F1; Macro F1 averages both classes. "
+        "Specificity = TN / (TN + FP). Cross-validation performance is not held-out performance."
+    )
+    selected_model = meta["models"][meta["best_model"]["key"]]
+    svm_model = meta["models"].get("svm")
+    st.warning(
+        "ROC-AUC values close to 0.50 indicate limited ability to distinguish positive from "
+        f"negative cases. The selected model's held-out ROC-AUC is {selected_model['metrics']['roc_auc']:.3f}. "
+        + (
+            f"SVM recall {svm_model['metrics']['recall']:.3f} is paired with specificity "
+            f"{_specificity(svm_model):.3f} and ROC-AUC {svm_model['metrics']['roc_auc']:.3f}; "
+            "its held-out predictions were all positive, so high recall alone is not evidence of "
+            "strong performance. "
+            if svm_model and _specificity(svm_model) is not None
+            else ""
+        )
+        + "No model has been clinically calibrated or externally validated."
     )
 
     with st.container(border=True):
@@ -148,6 +183,11 @@ def render() -> None:
                 fig = _metric_mini_chart(meta, metric, best_by_test[metric])
                 st.pyplot(fig, width="stretch")
                 plt.close(fig)
+        st.caption(
+            "Each panel shows held-out test scores for all four classifiers; the highlighted bar is the "
+            "highest value for that metric. Higher is better for all five metrics; the F1 panel is "
+            "positive-class F1."
+        )
 
     # ------------------------------------------------------------- details
     tabs = st.tabs(
@@ -163,7 +203,7 @@ def render() -> None:
     with tabs[0]:
         card_title(
             "Confusion matrices",
-            f"Decision rule: P(heart disease) ≥ {best['threshold']:.2f} · rows are actual classes",
+            f"Decision rule: positive-class score ≥ {best['threshold']:.2f} · rows are actual classes",
         )
         model_list = list(meta["models"].values())
         for start in range(0, len(model_list), 2):
@@ -306,8 +346,9 @@ def render() -> None:
             show_figure(fig)
             if result["key"] == "logistic_regression":
                 st.caption(
-                    "Positive coefficients (coral) increase the log-odds of heart disease; "
-                    "negative coefficients (teal) decrease it."
+                    "Positive coefficients (coral) increase the log-odds of the positive class; "
+                    "negative coefficients (teal) decrease it. These are model-level coefficients, "
+                    "not patient-specific causes or calibrated risks."
                 )
         else:
             st.info(
@@ -370,7 +411,8 @@ def render() -> None:
         callout(
             "<strong>Interpretation.</strong> "
             + assessment.get("interpretation", "")
-            + f" The highest cross-validated ROC-AUC is <strong>{assessment.get('best_cv_roc_auc', 0):.3f}</strong>.",
+            + f" The highest cross-validated ROC-AUC is <strong>{assessment.get('best_cv_roc_auc', 0):.3f}</strong>. "
+            "A value close to 0.50 indicates weak discrimination. No model has been calibrated or externally validated.",
             tone="warn",
         )
 
@@ -379,18 +421,17 @@ def render() -> None:
             """
 **Accuracy** — share of all test patients classified correctly.
 
-**Precision** — of the patients predicted to have heart disease, the share who actually do.
+**Precision** — of the patients the model classified positive, the share who actually have the positive label.
 
-**Recall (sensitivity)** — of the patients who actually have heart disease, the share detected.
+**Recall (sensitivity)** — of the patients who actually have the positive label, the share the model classified positive.
 
-**F1-score** — harmonic mean of precision and recall; useful when both error types matter.
+**F1-score** — harmonic mean of positive-class precision and recall. **Macro F1** averages F1 across both classes, so it is not the same as positive-class F1.
 
-**ROC-AUC** — probability that a randomly chosen patient with heart disease receives a higher
-risk score than a randomly chosen patient without it. 0.5 is chance, 1.0 is perfect separation.
+**Specificity** — of the patients without the positive label, the share the model classified negative (TN / (TN + FP)).
 
-The **confusion matrix** shows true negatives, false positives, false negatives and true positives
-at the 0.50 probability threshold. Model selection uses cross-validation on the training set, never
-the test set, so the test metrics remain an unbiased final check.
+**ROC-AUC** — a rank-based discrimination measure: the chance that a randomly chosen positive case receives a higher model score than a randomly chosen negative case. 0.5 is chance, 1.0 is perfect separation. It is not a calibrated clinical probability.
+
+The **confusion matrix** shows true negatives, false positives, false negatives and true positives at the 0.50 model-score threshold. Model selection uses cross-validation on the training set, never the test set, so the test metrics remain an unbiased final check. No calibration or external validation study has been completed.
             """
         )
 

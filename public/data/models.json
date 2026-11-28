@@ -2,7 +2,7 @@
   "project": {
     "title": "Heart Disease Prediction System",
     "short_title": "CardioCare Analytics",
-    "tagline": "Machine-learning decision support for cardiovascular risk screening",
+    "tagline": "Machine-learning demonstration for model-scored heart-disease classification",
     "version": "1.0.0",
     "author": "Academic Machine Learning Project",
     "institution": "Department of Computer Science"
@@ -38,7 +38,7 @@
       "strategy": "StratifiedKFold"
     },
     "selection_basis": "mean cross-validated F1-Score on the training set",
-    "decision_rule": "Heart disease is predicted when P(heart disease) >= 0.50. The same rule is used for test-set metrics and live predictions.",
+    "decision_rule": "The model classification is positive when the model output score is >= 0.50. The same rule is used for test-set metrics and live scores.",
     "signal_assessment": {
       "best_cv_roc_auc": 0.5383,
       "interpretation": "Discrimination is close to chance on this synthetic sample. Feature associations are very weak, so the reported metrics should be read as a demonstration of the modelling workflow, not as clinical evidence."
@@ -85,8 +85,8 @@
       "acronym": "LR",
       "family": "Linear model",
       "color": "#0E7C86",
-      "description": "A linear classifier that estimates the log-odds of heart disease and converts them into calibrated probabilities. It is highly interpretable and provides a strong baseline for clinical risk screening.",
-      "strengths": "Interpretable coefficients · fast · well-calibrated probabilities",
+      "description": "A linear classifier that estimates the log-odds of the positive class and provides patient-specific coefficient contributions. The output is a model score, not a calibrated clinical probability.",
+      "strengths": "Interpretable coefficients · patient-specific contributions · fast",
       "cv": {
         "accuracy": {
           "mean": 0.535,
@@ -529,8 +529,8 @@
       "acronym": "DT",
       "family": "Tree-based model",
       "color": "#E4572E",
-      "description": "Recursively partitions patients into risk groups using feature thresholds. The resulting rules are easy to read and explain to non-technical audiences, although a single tree can overfit.",
-      "strengths": "Transparent decision rules · no scaling required",
+      "description": "Recursively partitions patient profiles into groups using feature thresholds. The resulting rules are easy to inspect, but a single tree can overfit and its feature importance is global rather than patient-specific.",
+      "strengths": "Transparent decision rules · global feature importance · no scaling required",
       "cv": {
         "accuracy": {
           "mean": 0.4875,
@@ -817,8 +817,8 @@
       "acronym": "RF",
       "family": "Ensemble model",
       "color": "#2F6B8F",
-      "description": "An ensemble of decorrelated decision trees whose votes are averaged. It captures non-linear interactions, is robust to outliers and usually delivers the strongest tabular performance.",
-      "strengths": "High accuracy · robust · feature importance ranking",
+      "description": "An ensemble of decorrelated decision trees whose outputs are averaged. It can capture non-linear interactions, but in this small synthetic sample its discrimination is weak and its feature importance is global, not patient-specific.",
+      "strengths": "Non-linear interactions · ensemble averaging · global importance",
       "cv": {
         "accuracy": {
           "mean": 0.4925,
@@ -1226,8 +1226,8 @@
       "acronym": "SVM",
       "family": "Kernel model",
       "color": "#8A5CF6",
-      "description": "Finds a maximum-margin boundary in a radial-basis-function feature space. It performs well on compact, scaled clinical datasets and produces probability estimates via Platt scaling.",
-      "strengths": "Effective in high dimensions · strong margin separation",
+      "description": "Finds a maximum-margin boundary in a radial-basis-function feature space and uses Platt scaling for class scores. This implementation does not provide patient-specific feature contributions.",
+      "strengths": "Kernel decision boundary · Platt scores · no native per-patient explanation",
       "cv": {
         "accuracy": {
           "mean": 0.5125,
@@ -1572,7 +1572,7 @@
     "f1",
     "roc_auc"
   ],
-  "decision_rule": "Heart disease is predicted when P(heart disease) >= 0.50. The same rule is used for test-set metrics and live predictions.",
+  "decision_rule": "The model classification is positive when the model output score is >= 0.50. The same rule is used for test-set metrics and live scores.",
   "signal_assessment": {
     "best_cv_roc_auc": 0.5383,
     "interpretation": "Discrimination is close to chance on this synthetic sample. Feature associations are very weak, so the reported metrics should be read as a demonstration of the modelling workflow, not as clinical evidence."

@@ -102,14 +102,14 @@ def render() -> None:
     meta = get_metadata()
 
     hero(
-        "Estimate risk for a single patient.",
+        "Estimate a model score for a single patient.",
         "Enter the ten clinical inputs used during training. The saved pipeline applies the exact "
-        "same scaling and encoding before the selected classifier returns a probability.",
-        eyebrow="Heart disease prediction",
+        "same scaling and encoding before the selected classifier returns a model score.",
+        eyebrow="Heart disease model assessment",
         badges=[
             "Saved joblib pipelines",
             "No manual preprocessing",
-            "Probability + explanation",
+            "Model score + explanation",
             "Academic prototype",
         ],
     )
@@ -145,12 +145,17 @@ def render() -> None:
         options,
         index=options.index(default_key) if default_key in options else 0,
         format_func=lambda key: labels[key],
+        help="Choose one of the saved classifiers. All use the same ten inputs and the same 0.50 threshold.",
         key="prediction_model",
     )
     selected_model = meta["models"][selected_key]
     spec = MODEL_BY_KEY[selected_key]
 
     section("Patient information", "All ten fields are required · values outside the training range produce a warning")
+    st.warning(
+        "This Streamlit edition does not capture measurement source or verification. All blood pressure "
+        "and cholesterol values entered here are user-supplied and should be treated as unverified."
+    )
     with st.container(border=True):
         with st.form("heart_disease_prediction_form", clear_on_submit=False):
             st.markdown("##### Patient profile")
@@ -208,6 +213,15 @@ def render() -> None:
                     help=FEATURE_HELP["bmi"],
                 )
 
+            st.caption(
+                "Units: blood pressure is systolic pressure in mmHg; cholesterol is total serum "
+                "cholesterol in mg/dL; BMI is kg/m². BMI is entered manually on this page; the web "
+                "guided assessment calculates it from height and weight. The source workbook has no "
+                "separate clinical data dictionary, so the blood-pressure and cholesterol meanings "
+                "are application interpretations. Stress is entered directly here; the web guided "
+                "questionnaire uses an application-defined, non-validated mapping. All ten fields are required."
+            )
+
             st.markdown("##### Lifestyle and history")
             col7, col8, col9 = st.columns(3)
             with col7:
@@ -263,7 +277,7 @@ def render() -> None:
                 )
 
             submitted = st.form_submit_button(
-                "Predict heart disease risk",
+                "Score model",
                 type="primary",
                 width="stretch",
             )
@@ -324,10 +338,10 @@ def render() -> None:
                     <div style="width:42px;height:42px;border-radius:12px;background:#E8F4F5;
                         display:flex;align-items:center;justify-content:center;font-size:1.2rem">🫀</div>
                     <div style="font-size:.83rem;color:#4F6A75;line-height:1.65;max-width:760px">
-                        The result will show the predicted class, the probability of each class,
-                        the decision threshold, rule-based clinical indicators and the factors that
-                        most influenced the selected model.
-                        <br><strong style="color:#35505C">Academic prototype — not a diagnosis.</strong>
+                        The result will show the model classification, the positive- and negative-class
+                        model scores, the decision threshold, rule-based input flags and the explanation
+                        available for the selected model.
+                        <br><strong style="color:#35505C">Academic prototype — not a diagnosis or calibrated clinical probability.</strong>
                     </div>
                 </div>
                 """,
@@ -348,51 +362,63 @@ def render() -> None:
     probability = result["probability"]
     prediction = result["prediction"]
     band = result["risk_band"]
-    tone = "bad" if prediction == 1 else "ok"
-    label = "Heart Disease Detected" if prediction == 1 else "No Heart Disease Detected"
-    headline_color = "#FFD9CC" if prediction == 1 else "#C9F1EA"
+    tone = "bad" if prediction == 1 else "neutral"
+    label = (
+        "Model classification: Positive"
+        if prediction == 1
+        else "Model classification: Negative"
+    )
+    classification_word = "Positive" if prediction == 1 else "Negative"
+    headline_color = "#FFD9CC" if prediction == 1 else "#E3EFF3"
 
-    section("Prediction result", f"{result['model_name']} · threshold {result['threshold']:.2f}")
+    section("Model result", f"{result['model_name']} · score threshold {result['threshold']:.2f}")
     st.markdown(
         f"""
         <div class="cc-result {tone}">
-            <div class="label">Prediction · {result['model_name']}</div>
+            <div class="label">Model result · {result['model_name']}</div>
             <div class="headline" style="color:{headline_color}">{label}</div>
             <div class="prob">{probability * 100:.1f}<small>%</small>
                 <small style="display:block;font-size:.72rem;font-weight:600;opacity:.8;margin-top:4px">
-                    estimated probability of heart disease
+                    model output score (positive class)
                 </small>
             </div>
             <div class="cc-meter"><span style="width:{probability * 100:.1f}%"></span></div>
             <div class="cc-result-legend">
-                <span>0%</span><span>decision threshold 50%</span><span>100%</span>
+                <span>0%</span><span>score threshold 50%</span><span>100%</span>
             </div>
             <div class="caption">{band['label']} · {band['description']}</div>
         </div>
         """,
         unsafe_allow_html=True,
     )
+    st.caption(
+        "The displayed score is generated by an experimental machine-learning model. It is not a "
+        "clinically calibrated probability and should not be interpreted as an individual's actual "
+        "medical risk. Score categories use demonstration boundaries (0.35 and 0.65); they are not "
+        "clinically validated risk categories. Measurement source and verification are not captured "
+        "in this edition; values are user-supplied."
+    )
 
     col_a, col_b, col_c = st.columns(3)
     with col_a:
         metric_card(
-            "P(heart disease)",
+            "Positive-class score",
             f"{probability * 100:.1f}%",
-            "Class 1 probability",
+            "model output",
             CORAL,
         )
     with col_b:
         metric_card(
-            "P(no heart disease)",
+            "Negative-class score",
             f"{result['probability_no_disease'] * 100:.1f}%",
-            "Class 0 probability",
+            "model output",
             PRIMARY,
         )
     with col_c:
         metric_card(
-            "Decision",
-            "Class 1" if prediction == 1 else "Class 0",
-            f"threshold {result['threshold']:.2f}",
+            "Model classification",
+            "Positive" if prediction == 1 else "Negative",
+            f"score threshold {result['threshold']:.2f}",
             result["model_color"],
         )
 
@@ -400,27 +426,31 @@ def render() -> None:
     with left:
         with st.container(border=True):
             card_title(
-                "Model drivers",
-                "Patient-specific log-odds contributions"
+                "Explanation",
+                "Patient-specific coefficient contributions"
                 if result["driver_basis"] == "patient"
-                else "Model-level feature importance",
+                else "Global feature importance"
+                if result["drivers"]
+                else "No supported per-patient explanation",
             )
             if result["drivers"]:
                 st.markdown(_driver_rows(result["drivers"]), unsafe_allow_html=True)
                 if result["driver_basis"] == "patient":
                     st.caption(
                         "Contribution = standardised feature value × logistic-regression coefficient. "
-                        "Positive values push the estimate toward heart disease."
+                        "Positive values push the model score toward the positive class; this is not "
+                        "medical causation."
                     )
                 else:
                     st.caption(
-                        "This kernel/tree model does not provide additive per-patient contributions; "
-                        "the bars show the features it relies on most overall."
+                        "This tree/kernel model does not provide additive per-patient contributions; "
+                        "the bars show the features it relies on most overall, not what caused this "
+                        "individual result."
                     )
             else:
                 st.info(
-                    "No native feature-importance ranking is available for this kernel model. "
-                    "Use the clinical indicators for interpretation."
+                    "No supported per-patient explanation is available for this kernel model. "
+                    "The rule-based input flags are shown separately and are not model attribution."
                 )
 
             with st.expander("Model and preprocessing details", expanded=False):
@@ -429,13 +459,13 @@ def render() -> None:
                     - **Algorithm:** {result['model_name']} ({spec['family']})
                     - **Pipeline:** saved with Joblib and loaded from `artifacts/models/{selected_key}.joblib`
                     - **Preprocessing:** StandardScaler → OneHotEncoder, fitted on training data only
-                    - **Decision rule:** P(heart disease) ≥ {result['threshold']:.2f}
+                    - **Decision rule:** positive-class score ≥ {result['threshold']:.2f}
                     - **Test metrics:** accuracy {result['metrics']['accuracy']:.3f}, precision {result['metrics']['precision']:.3f}, recall {result['metrics']['recall']:.3f}, F1 {result['metrics']['f1']:.3f}, ROC-AUC {result['metrics']['roc_auc']:.3f}
                     """
                 )
     with right:
         with st.container(border=True):
-            card_title("Clinical indicators", "Rule-based flags · not model attribution")
+            card_title("Input-profile flags", "Rule-based · not model attribution")
             indicators = result["indicators"]
             if indicators:
                 chips = "".join(
@@ -448,39 +478,49 @@ def render() -> None:
             else:
                 st.markdown(
                     '<div class="cc-chip"><span class="dot" style="--dot:#6FCF97"></span>'
-                    "No rule-based risk flags triggered</div>",
+                    "No rule-based input flags triggered</div>",
                     unsafe_allow_html=True,
                 )
             st.markdown(
                 f"""
                 <div style="margin-top:10px;font-size:.76rem;color:{MUTED};line-height:1.6">
-                    These indicators use common clinical thresholds (for example systolic BP ≥ 140 mmHg,
-                    cholesterol ≥ 240 mg/dL, BMI ≥ 30 kg/m²). They explain the input profile and are
-                    independent of the classifier's probability.
+                    These flags use common reference thresholds (for example systolic BP ≥ 140 mmHg,
+                    cholesterol ≥ 240 mg/dL, BMI ≥ 30 kg/m²). They describe the input profile, are
+                    independent of the model score, are not validated for this prototype and require
+                    qualified clinical review.
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
 
+    st.warning(
+        "Seek urgent medical attention for chest pain or pressure, severe difficulty breathing, "
+        "fainting, or sudden weakness, numbness, facial droop or difficulty speaking. Do not wait "
+        "for a model score. Symptoms and medical concerns should be evaluated by a qualified "
+        "healthcare professional regardless of the classification."
+    )
+
     with st.expander("What does this result mean?", expanded=False):
         st.markdown(
             f"""
-The model estimates a **{probability * 100:.1f}%** probability that this patient belongs to the
-heart-disease class. Using the project-wide 0.50 decision threshold, the predicted class is
-**{label.lower()}**.
+The model produced a positive-class score of **{probability * 100:.1f}%**. Using the project-wide 0.50
+decision threshold, the model classification is **{classification_word.lower()}**. This is a model output, not a
+calibrated clinical probability or a diagnosis.
 
-A probability is not a diagnosis. The estimate reflects patterns in a 500-record synthetic dataset,
-and this sample shows little discriminative signal (test ROC-AUC values are close to 0.50). The
-result should be treated as an academic demonstration of a machine-learning workflow.
+The score reflects patterns in a 500-record synthetic dataset, and this sample shows little discriminative
+signal (test ROC-AUC values are close to 0.50). The result should be treated as an academic demonstration
+of a machine-learning workflow. Some people with a positive model classification do not have heart disease,
+and a negative classification does not rule it out.
 
 **Next steps in a real clinical setting:** review modifiable risk factors, repeat measurements,
-order confirmatory tests and involve a qualified clinician. Do not use this prototype for triage
+order confirmatory tests and involve a qualified clinician. Symptoms and medical concerns should be
+evaluated by a qualified professional regardless of the model score. Do not use this prototype for triage
 or treatment decisions.
             """
         )
 
     st.caption(
-        f"Prediction generated from {result['model_name']} · preprocessing loaded from the saved "
-        "pipeline · no values were scaled or encoded manually."
+        f"Model score generated from {result['model_name']} · preprocessing loaded from the saved "
+        "pipeline · no values were scaled or encoded manually. Measurement verification was not captured."
     )
     footer()

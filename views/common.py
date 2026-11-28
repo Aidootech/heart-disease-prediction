@@ -38,7 +38,7 @@ AMBER = PALETTE["amber"]
 SLATE = PALETTE["slate"]
 BORDER = PALETTE["border"]
 TEXT = PALETTE["text"]
-MUTED = PALETTE["muted"]
+MUTED = "#56707B"
 
 TARGET_COLORS = {0: PRIMARY, 1: CORAL}
 TARGET_LABELS = {0: "No heart disease", 1: "Heart disease"}
@@ -152,7 +152,7 @@ _CSS = """
     --cc-slate: #64748B;
     --cc-border: #E3EAEE;
     --cc-text: #152B36;
-    --cc-muted: #667C87;
+    --cc-muted: #56707B;
     --cc-surface: #FFFFFF;
     --cc-bg: #F4F7F9;
 }
@@ -273,7 +273,7 @@ footer { visibility: hidden; }
 .cc-side-note {
     font-size: 0.68rem;
     line-height: 1.5;
-    color: #6F929C !important;
+    color: #7FA2AC !important;
     margin: 14px 8px 0 8px;
 }
 
@@ -485,6 +485,7 @@ footer { visibility: hidden; }
 }
 .cc-result.ok { background: linear-gradient(125deg, #0A5C63, #0E7C86); }
 .cc-result.bad { background: linear-gradient(125deg, #A63C1E, #E4572E); }
+.cc-result.neutral { background: linear-gradient(125deg, #1E3A4C, #2F5D73); }
 .cc-result .label {
     font-size: 0.68rem; letter-spacing: 0.16em; text-transform: uppercase;
     color: rgba(255,255,255,0.72); font-weight: 700;
@@ -601,7 +602,7 @@ footer { visibility: hidden; }
     padding-top: 1.1rem;
     border-top: 1px solid var(--cc-border);
     display: flex; justify-content: space-between; gap: 12px;
-    font-size: 0.7rem; color: #8AA0A9;
+    font-size: 0.7rem; color: #56707B;
     flex-wrap: wrap;
 }
 

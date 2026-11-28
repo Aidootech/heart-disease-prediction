@@ -1,0 +1,87 @@
+{
+  "file": "hospital_synthetic_dataset.xlsx",
+  "rows": 500,
+  "columns": 11,
+  "features": [
+    "age",
+    "sex",
+    "blood_pressure",
+    "cholesterol",
+    "bmi",
+    "smoker",
+    "diabetes",
+    "physical_activity",
+    "family_history",
+    "stress_level"
+  ],
+  "target": "heart_disease",
+  "missing_cells": 0,
+  "duplicate_rows": 0,
+  "target_counts": {
+    "0": 234,
+    "1": 266
+  },
+  "dtypes": {
+    "age": "int64",
+    "sex": "str",
+    "blood_pressure": "int64",
+    "cholesterol": "int64",
+    "bmi": "float64",
+    "smoker": "str",
+    "diabetes": "str",
+    "physical_activity": "int64",
+    "family_history": "str",
+    "stress_level": "int64",
+    "heart_disease": "int64"
+  },
+  "categories": {
+    "sex": [
+      "Female",
+      "Male"
+    ],
+    "smoker": [
+      "No",
+      "Yes"
+    ],
+    "diabetes": [
+      "No",
+      "Yes"
+    ],
+    "family_history": [
+      "No",
+      "Yes"
+    ]
+  },
+  "ranges": {
+    "age": {
+      "min": 30.0,
+      "max": 79.0,
+      "mean": 54.864
+    },
+    "blood_pressure": {
+      "min": 90.0,
+      "max": 179.0,
+      "mean": 132.874
+    },
+    "cholesterol": {
+      "min": 150.0,
+      "max": 299.0,
+      "mean": 221.5
+    },
+    "bmi": {
+      "min": 18.1,
+      "max": 40.0,
+      "mean": 29.0204
+    },
+    "physical_activity": {
+      "min": 0.0,
+      "max": 4.0,
+      "mean": 2.048
+    },
+    "stress_level": {
+      "min": 1.0,
+      "max": 9.0,
+      "mean": 4.876
+    }
+  }
+}

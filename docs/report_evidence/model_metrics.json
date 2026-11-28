@@ -1,0 +1,435 @@
+{
+  "dataset": {
+    "rows": 500,
+    "features": 10,
+    "train_rows": 400,
+    "test_rows": 100,
+    "positive": 266,
+    "negative": 234
+  },
+  "split": {
+    "test_size": 0.2,
+    "train_size": 0.8,
+    "stratified": true,
+    "random_state": 42
+  },
+  "cv": {
+    "folds": 5,
+    "shuffle": true,
+    "random_state": 42,
+    "strategy": "StratifiedKFold"
+  },
+  "best_model": {
+    "key": "logistic_regression",
+    "name": "Logistic Regression",
+    "criterion": "f1",
+    "score": 0.6137
+  },
+  "selection_basis": "mean cross-validated F1-Score on the training set",
+  "decision_rule": "Heart disease is predicted when P(heart disease) >= 0.50. The same rule is used for test-set metrics and live predictions.",
+  "trained_at": "2026-11-19T01:56:57+00:00",
+  "environment": {
+    "python": "3.15.1",
+    "scikit_learn": "1.9.1",
+    "pandas": "3.1.0",
+    "numpy": "2.5.4",
+    "joblib": "1.6.0"
+  },
+  "models": {
+    "logistic_regression": {
+      "name": "Logistic Regression",
+      "hyperparameters": {
+        "C": 1.0,
+        "solver": "lbfgs",
+        "max_iter": 2000
+      },
+      "threshold": 0.5,
+      "metrics": {
+        "accuracy": 0.56,
+        "precision": 0.5616,
+        "recall": 0.7736,
+        "f1": 0.6508,
+        "roc_auc": 0.5046
+      },
+      "macro_f1": 0.5281,
+      "specificity": 0.3191489361702128,
+      "confusion_matrix": {
+        "tn": 15,
+        "fp": 32,
+        "fn": 12,
+        "tp": 41,
+        "matrix": [
+          [
+            15,
+            32
+          ],
+          [
+            12,
+            41
+          ]
+        ],
+        "labels": [
+          "No disease",
+          "Heart disease"
+        ]
+      },
+      "cv": {
+        "accuracy": {
+          "mean": 0.535,
+          "std": 0.031,
+          "folds": [
+            0.5,
+            0.5375,
+            0.5,
+            0.575,
+            0.5625
+          ]
+        },
+        "precision": {
+          "mean": 0.5518,
+          "std": 0.0272,
+          "folds": [
+            0.5156,
+            0.549,
+            0.5294,
+            0.5849,
+            0.58
+          ]
+        },
+        "recall": {
+          "mean": 0.6951,
+          "std": 0.0541,
+          "folds": [
+            0.7857,
+            0.6667,
+            0.6279,
+            0.7209,
+            0.6744
+          ]
+        },
+        "f1": {
+          "mean": 0.6137,
+          "std": 0.024,
+          "folds": [
+            0.6226,
+            0.6022,
+            0.5745,
+            0.6458,
+            0.6237
+          ]
+        },
+        "roc_auc": {
+          "mean": 0.5311,
+          "std": 0.0426,
+          "folds": [
+            0.5326,
+            0.5407,
+            0.4538,
+            0.5845,
+            0.5437
+          ]
+        }
+      },
+      "test_samples": 100,
+      "test_positives": 53,
+      "test_negatives": 47
+    },
+    "decision_tree": {
+      "name": "Decision Tree",
+      "hyperparameters": {
+        "max_depth": 5,
+        "min_samples_leaf": 8,
+        "max_features": null
+      },
+      "threshold": 0.5,
+      "metrics": {
+        "accuracy": 0.46,
+        "precision": 0.4737,
+        "recall": 0.1698,
+        "f1": 0.25,
+        "roc_auc": 0.4837
+      },
+      "macro_f1": 0.4141,
+      "specificity": 0.7872340425531915,
+      "confusion_matrix": {
+        "tn": 37,
+        "fp": 10,
+        "fn": 44,
+        "tp": 9,
+        "matrix": [
+          [
+            37,
+            10
+          ],
+          [
+            44,
+            9
+          ]
+        ],
+        "labels": [
+          "No disease",
+          "Heart disease"
+        ]
+      },
+      "cv": {
+        "accuracy": {
+          "mean": 0.4875,
+          "std": 0.0354,
+          "folds": [
+            0.5,
+            0.475,
+            0.425,
+            0.525,
+            0.5125
+          ]
+        },
+        "precision": {
+          "mean": 0.5158,
+          "std": 0.0331,
+          "folds": [
+            0.5185,
+            0.5,
+            0.4615,
+            0.549,
+            0.55
+          ]
+        },
+        "recall": {
+          "mean": 0.5353,
+          "std": 0.1061,
+          "folds": [
+            0.6667,
+            0.4286,
+            0.4186,
+            0.6512,
+            0.5116
+          ]
+        },
+        "f1": {
+          "mean": 0.522,
+          "std": 0.0629,
+          "folds": [
+            0.5833,
+            0.4615,
+            0.439,
+            0.5957,
+            0.5301
+          ]
+        },
+        "roc_auc": {
+          "mean": 0.4972,
+          "std": 0.0425,
+          "folds": [
+            0.5091,
+            0.4398,
+            0.4554,
+            0.5456,
+            0.5361
+          ]
+        }
+      },
+      "test_samples": 100,
+      "test_positives": 53,
+      "test_negatives": 47
+    },
+    "random_forest": {
+      "name": "Random Forest",
+      "hyperparameters": {
+        "max_depth": null,
+        "min_samples_leaf": 2,
+        "n_estimators": 300,
+        "max_features": "sqrt"
+      },
+      "threshold": 0.5,
+      "metrics": {
+        "accuracy": 0.57,
+        "precision": 0.5806,
+        "recall": 0.6792,
+        "f1": 0.6261,
+        "roc_auc": 0.5335
+      },
+      "macro_f1": 0.5601,
+      "specificity": 0.44680851063829785,
+      "confusion_matrix": {
+        "tn": 21,
+        "fp": 26,
+        "fn": 17,
+        "tp": 36,
+        "matrix": [
+          [
+            21,
+            26
+          ],
+          [
+            17,
+            36
+          ]
+        ],
+        "labels": [
+          "No disease",
+          "Heart disease"
+        ]
+      },
+      "cv": {
+        "accuracy": {
+          "mean": 0.4925,
+          "std": 0.0332,
+          "folds": [
+            0.475,
+            0.55,
+            0.45,
+            0.4875,
+            0.5
+          ]
+        },
+        "precision": {
+          "mean": 0.5213,
+          "std": 0.0246,
+          "folds": [
+            0.5,
+            0.5556,
+            0.4894,
+            0.5208,
+            0.5405
+          ]
+        },
+        "recall": {
+          "mean": 0.602,
+          "std": 0.0989,
+          "folds": [
+            0.7143,
+            0.7143,
+            0.5349,
+            0.5814,
+            0.4651
+          ]
+        },
+        "f1": {
+          "mean": 0.5548,
+          "std": 0.0469,
+          "folds": [
+            0.5882,
+            0.625,
+            0.5111,
+            0.5495,
+            0.5
+          ]
+        },
+        "roc_auc": {
+          "mean": 0.5077,
+          "std": 0.0515,
+          "folds": [
+            0.4492,
+            0.5683,
+            0.4683,
+            0.4821,
+            0.5707
+          ]
+        }
+      },
+      "test_samples": 100,
+      "test_positives": 53,
+      "test_negatives": 47
+    },
+    "svm": {
+      "name": "Support Vector Machine",
+      "hyperparameters": {
+        "C": 1.0,
+        "kernel": "rbf",
+        "gamma": "scale",
+        "probability": true,
+        "max_iter": -1
+      },
+      "threshold": 0.5,
+      "metrics": {
+        "accuracy": 0.53,
+        "precision": 0.53,
+        "recall": 1.0,
+        "f1": 0.6928,
+        "roc_auc": 0.4119
+      },
+      "macro_f1": 0.3464,
+      "specificity": 0.0,
+      "confusion_matrix": {
+        "tn": 0,
+        "fp": 47,
+        "fn": 0,
+        "tp": 53,
+        "matrix": [
+          [
+            0,
+            47
+          ],
+          [
+            0,
+            53
+          ]
+        ],
+        "labels": [
+          "No disease",
+          "Heart disease"
+        ]
+      },
+      "cv": {
+        "accuracy": {
+          "mean": 0.5125,
+          "std": 0.053,
+          "folds": [
+            0.4375,
+            0.55,
+            0.4625,
+            0.5375,
+            0.575
+          ]
+        },
+        "precision": {
+          "mean": 0.5381,
+          "std": 0.0459,
+          "folds": [
+            0.4746,
+            0.5536,
+            0.5,
+            0.5577,
+            0.6047
+          ]
+        },
+        "recall": {
+          "mean": 0.6391,
+          "std": 0.0765,
+          "folds": [
+            0.6667,
+            0.7381,
+            0.5116,
+            0.6744,
+            0.6047
+          ]
+        },
+        "f1": {
+          "mean": 0.5816,
+          "std": 0.0457,
+          "folds": [
+            0.5545,
+            0.6327,
+            0.5057,
+            0.6105,
+            0.6047
+          ]
+        },
+        "roc_auc": {
+          "mean": 0.5383,
+          "std": 0.0518,
+          "folds": [
+            0.5132,
+            0.5852,
+            0.4519,
+            0.5481,
+            0.5933
+          ]
+        }
+      },
+      "test_samples": 100,
+      "test_positives": 53,
+      "test_negatives": 47
+    }
+  }
+}

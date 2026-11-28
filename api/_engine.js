@@ -217,24 +217,24 @@ function riskBand(probability) {
   if (probability < 0.35) {
     return {
       key: "low",
-      label: "Lower probability",
+      label: "Lower model-estimated score",
       description:
-        "The model estimates a lower likelihood of heart disease for this profile. This is not a diagnosis; routine screening and clinical judgement still apply.",
+        "The model output is below the application's 0.35 demonstration boundary. This category is not clinically validated, and a lower score does not mean the person is medically healthy.",
     };
   }
   if (probability < 0.65) {
     return {
       key: "moderate",
-      label: "Intermediate probability",
+      label: "Intermediate model-estimated score",
       description:
-        "The model places this patient near the decision boundary. Consider additional clinical tests and a review of modifiable risk factors.",
+        "The model output is between the application's 0.35 and 0.65 demonstration boundaries. These boundaries are not clinically validated risk categories.",
     };
   }
   return {
     key: "high",
-    label: "Higher probability",
+    label: "Higher model-estimated score",
     description:
-      "The model estimates a higher likelihood of heart disease. A qualified clinician should review this result and arrange confirmatory assessment.",
+      "The model output is above the application's 0.65 demonstration boundary. This is not a diagnosis; a higher score does not confirm heart disease.",
   };
 }
 
@@ -376,7 +376,7 @@ function predict(modelKey, patient) {
     model: modelKey,
     model_name: model.name,
     prediction: label,
-    label: label === 1 ? "Heart Disease Detected" : "No Heart Disease Detected",
+    label: label === 1 ? "Model classification: Positive" : "Model classification: Negative",
     probability: Math.round(probability * 1e6) / 1e6,
     probability_no_disease: Math.round((1 - probability) * 1e6) / 1e6,
     threshold: 0.5,

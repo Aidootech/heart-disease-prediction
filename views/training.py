@@ -144,9 +144,9 @@ def render() -> None:
                         )
                     if result:
                         c1, c2, c3 = st.columns(3)
-                        c1.metric("CV F1", f"{result['cv']['f1']['mean']:.3f}", f"±{result['cv']['f1']['std']:.3f}", delta_color="off")
+                        c1.metric("CV F1 (positive class)", f"{result['cv']['f1']['mean']:.3f}", f"±{result['cv']['f1']['std']:.3f}", delta_color="off")
                         c2.metric("CV ROC-AUC", f"{result['cv']['roc_auc']['mean']:.3f}", f"±{result['cv']['roc_auc']['std']:.3f}", delta_color="off")
-                        c3.metric("Test F1", f"{result['metrics']['f1']:.3f}", "held-out", delta_color="off")
+                        c3.metric("Test F1 (positive class)", f"{result['metrics']['f1']:.3f}", "held-out", delta_color="off")
                     else:
                         st.caption("Scores appear after the first training run.")
 
@@ -227,15 +227,15 @@ def render() -> None:
                 {
                     "Model": result["name"],
                     "CV ROC-AUC": result["cv"]["roc_auc"]["mean"],
-                    "CV F1": result["cv"]["f1"]["mean"],
+                    "CV F1 (positive)": result["cv"]["f1"]["mean"],
                     "Test Accuracy": result["metrics"]["accuracy"],
                     "Test Precision": result["metrics"]["precision"],
                     "Test Recall": result["metrics"]["recall"],
-                    "Test F1": result["metrics"]["f1"],
+                    "Test F1 (positive)": result["metrics"]["f1"],
                     "Test ROC-AUC": result["metrics"]["roc_auc"],
                 }
             )
-        results = pd.DataFrame(rows).sort_values("Test F1", ascending=False)
+        results = pd.DataFrame(rows).sort_values("Test F1 (positive)", ascending=False)
         st.dataframe(
             results,
             hide_index=True,
@@ -250,7 +250,7 @@ def render() -> None:
         col_a, col_b = st.columns([1.25, 1.0])
         with col_a:
             with st.container(border=True):
-                card_title("Cross-validation vs. test", "F1-score by model")
+                card_title("Cross-validation vs. test", "Positive-class F1 by model")
                 fig, ax = new_figure(6.2, 3.2)
                 import numpy as np
 
@@ -259,15 +259,15 @@ def render() -> None:
                 test = [item["metrics"]["f1"] for item in meta["models"].values()]
                 positions = np.arange(len(names))
                 width = 0.36
-                ax.bar(positions - width / 2, cv, width, color="#B9DDE0", label="CV F1")
-                ax.bar(positions + width / 2, test, width, color=PRIMARY, label="Test F1")
+                ax.bar(positions - width / 2, cv, width, color="#B9DDE0", label="CV F1 (positive)")
+                ax.bar(positions + width / 2, test, width, color=PRIMARY, label="Test F1 (positive)")
                 ax.set_xticks(positions)
                 ax.set_xticklabels(
                     [item["acronym"] for item in meta["models"].values()],
                     fontsize=9,
                 )
                 ax.set_ylim(0, 1.0)
-                ax.set_ylabel("F1-score")
+                ax.set_ylabel("Positive-class F1")
                 ax.legend(fontsize=8)
                 show_figure(fig)
         with col_b:

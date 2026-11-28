@@ -445,8 +445,8 @@ def train_all(
             "interpretation": signal_text,
         },
         "decision_rule": (
-            "Heart disease is predicted when P(heart disease) >= 0.50. "
-            "The same rule is used for test-set metrics and live predictions."
+            "The model classification is positive when the model output score is >= 0.50. "
+            "The same rule is used for test-set metrics and live model scores."
         ),
         "environment": {
             "python": platform.python_version(),

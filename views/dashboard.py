@@ -64,10 +64,11 @@ def render() -> None:
     meta = get_metadata()
 
     hero(
-        "Cardiovascular risk, made measurable.",
+        "Model-scored heart-disease classification, made inspectable.",
         "A machine-learning workspace for exploring a synthetic hospital cohort, comparing four "
-        "classification algorithms and estimating an individual patient's probability of heart disease.",
-        eyebrow="Clinical intelligence dashboard",
+        "classification algorithms and generating a model output score for an individual profile. "
+        "Scores are experimental model outputs, not calibrated clinical probabilities.",
+        eyebrow="Clinical analytics dashboard",
         badges=[
             f"{profile['shape']['rows']} patient records",
             f"{profile['feature_count']} clinical features",
@@ -84,8 +85,8 @@ def render() -> None:
         best_model = meta["models"][best["key"]]
         best_value = best["name"]
         best_sub = (
-            f"<strong>CV {METRIC_LABELS[best['criterion']]} {best['score']:.3f}</strong> · "
-            f"test F1 {best_model['metrics']['f1']:.3f}"
+            f"<strong>CV F1 (positive class) {best['score']:.3f}</strong> · "
+            f"test F1 (positive class) {best_model['metrics']['f1']:.3f}"
         )
     else:
         best_value = "Not trained"
@@ -171,7 +172,7 @@ def render() -> None:
     col_f, col_g = st.columns([1.55, 1.0])
     with col_f:
         with st.container(border=True):
-            card_title("Test-set F1 by algorithm", "Higher is better · evaluated on the 100 held-out patients")
+            card_title("Test-set positive-class F1 by algorithm", "Higher is better · evaluated on the 100 held-out patients · F1 is positive-class F1")
             if meta:
                 fig, ax = new_figure(6.6, 3.0)
                 models = sorted(
@@ -194,7 +195,7 @@ def render() -> None:
                         color=MUTED,
                     )
                 ax.set_xlim(0, 1.0)
-                ax.set_xlabel("F1-score")
+                ax.set_xlabel("Positive-class F1")
                 ax.grid(axis="x", color="#EAF1F4", linewidth=0.8)
                 ax.grid(axis="y", visible=False)
                 show_figure(fig)
@@ -253,7 +254,8 @@ def render() -> None:
         callout(
             "<strong>Signal check.</strong> "
             + assessment.get("interpretation", "")
-            + f" Best cross-validated ROC-AUC: <strong>{assessment.get('best_cv_roc_auc', 0):.3f}</strong>.",
+            + f" Best cross-validated ROC-AUC: <strong>{assessment.get('best_cv_roc_auc', 0):.3f}</strong>. "
+            "Scores are experimental and have not been clinically calibrated or externally validated.",
             tone="warn",
         )
 
